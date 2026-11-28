@@ -245,7 +245,7 @@ compila en GitHub Actions y crea el release con los instaladores:
 |---------|------------|
 | Windows | `.exe` (NSIS) y `.msi` |
 | macOS | `.dmg` universal (Apple Silicon + Intel) |
-| Linux | `.AppImage`, `.deb` y `.rpm` |
+| Linux | `.deb` y `.rpm` |
 
 No hace falta compilar ni subir binarios desde el equipo local. El modal de
 descarga de la versión web construye las URLs directas de esos instaladores.

@@ -55,18 +55,17 @@ const PLATFORMS: Platform[] = [
     id: "linux",
     name: "Linux",
     primary: {
-      label: "AppImage",
-      file: `Kinkel_${version}_linux_amd64.AppImage`,
-      mb: 76.98,
+      label: "DEB",
+      file: `Kinkel_${version}_linux_amd64.deb`,
+      mb: 2.02,
     },
     alternates: [
-      { label: "DEB", file: `Kinkel_${version}_linux_amd64.deb`, mb: 2.02 },
       { label: "RPM", file: `Kinkel_${version}_linux_x86_64.rpm`, mb: 2.03 },
     ],
   },
 ];
 
-/** "4.1 MB", "1.6 MB", "77 MB", "2 MB"…  */
+/** "4.1 MB", "1.6 MB", "2 MB"…  */
 function sizeLabel(mb: number): string {
   const rounded = mb >= 10 ? String(Math.round(mb)) : mb.toFixed(1);
   return `${rounded.replace(/\.0$/, "")} MB`;

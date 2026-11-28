@@ -24,7 +24,8 @@ jobs:
             args: --target universal-apple-darwin --bundles app,dmg
           - label: Linux
             platform: ubuntu-22.04
-            args: --bundles deb,appimage,rpm
+            # AppImage usa linuxdeploy, que falla en Actions (tauri#14796).
+            args: --bundles deb,rpm
           - label: Windows
             platform: windows-latest
             args: --bundles nsis,msi
@@ -163,7 +164,7 @@ jobs:
 
             - **Windows 10/11 (64 bits):** instalador `.exe` (NSIS) o `.msi`.
             - **macOS (Apple Silicon e Intel):** `.dmg` universal.
-            - **Linux (64 bits):** `.AppImage`, `.deb` o `.rpm`.
+            - **Linux (64 bits):** `.deb` o `.rpm`.
 
             ### Notas de instalación
 
@@ -172,9 +173,6 @@ jobs:
             - **Windows:** puede aparecer SmartScreen porque el instalador no
               está firmado. Usa **Más información → Ejecutar de todas formas**
               solo si lo descargaste desde este release oficial.
-            - **Linux AppImage:** dale permisos con
-              `chmod +x Kinkel_*.AppImage` y ejecútalo.
-
             Los instaladores se compilan automáticamente en GitHub Actions para
             Windows, macOS y Linux. No se compila nada en el equipo local.
           releaseDraft: false
