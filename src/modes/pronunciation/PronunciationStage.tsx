@@ -9,8 +9,10 @@ interface PronunciationStageProps {
   score: number | null;
   words: WordScore[];
   available: boolean;
+  selfDone: boolean;
   onPlay: () => void;
   onSpeak: () => void;
+  onSelfDone: () => void;
   onAgain: () => void;
   onNext: () => void;
 }
@@ -22,8 +24,10 @@ export function PronunciationStage({
   score,
   words,
   available,
+  selfDone,
   onPlay,
   onSpeak,
+  onSelfDone,
   onAgain,
   onNext,
 }: PronunciationStageProps) {
@@ -50,13 +54,25 @@ export function PronunciationStage({
         </div>
 
         {!available ? (
-          <p className="activity-feedback activity-feedback--wrong">{t("pron.unavailable")}</p>
+          <div className="pron-self">
+            <p className="dictation-hint">{t("pron.selfTitle")}</p>
+            <div className="activity-actions">
+              <button type="button" className="btn btn--primary" onClick={onSelfDone}>
+                {t("pron.selfButton")}
+              </button>
+            </div>
+            {selfDone ? (
+              <p className="activity-feedback activity-feedback--correct" role="status">
+                {t("pron.selfDone")}
+              </p>
+            ) : null}
+          </div>
         ) : null}
-        {status === "error" ? (
-          <p className="activity-feedback activity-feedback--wrong">{t("pron.unavailable")}</p>
-        ) : null}
+        {status === "error" ? <p className="dictation-hint">{t("pron.hint")}</p> : null}
 
-        {status === "idle" ? <p className="dictation-hint">{t("pron.hint")}</p> : null}
+        {status === "idle" && available ? (
+          <p className="dictation-hint">{t("pron.hint")}</p>
+        ) : null}
 
         {status === "done" && score !== null ? (
           <div className="pron-result" role="status">

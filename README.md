@@ -41,17 +41,19 @@ El modo activo se persiste (`kinkel:mode-v1`) y también en `<html data-mode>` p
 - **Progreso v2** (`kinkel:progress-v2`): perfiles, dominio por habilidad, repetición espaciada (Leitner), racha y migración automática desde `kinkel:typing-v1`.
 - **Cuatro actividades nuevas** seleccionables en el header: **Dictado** (escuchar → escribir, con repaso espaciado visible y mapa de calor de errores), **Pronunciación** (hablar → transcribir localmente → feedback por palabra), **Cuentos del pingüino** (episodios que avanzan al escribir la palabra resaltada) y **Adivina la tecla**.
 - **Currículo de 4 niveles** en Mecanografía: se desbloquea el siguiente al dominar el anterior (3 aciertos seguidos con ≥95 % de precisión). El estado vive en el progreso v2.
-- Tests con Vitest: `pnpm test` (23 pruebas).
+- Tests con Vitest: `pnpm test` (25 pruebas, incluido un arranque real de la app con jsdom).
 
-### Reconocimiento de voz local
+### Reconocimiento de voz
 
-La transcripción corre en el dispositivo mediante un sidecar y nunca envía audio a la red:
+La pronunciación funciona **desde el primer arranque** con la API de voz del navegador (`SpeechRecognition`), disponible en Chrome, Edge y WebView2. No hay que instalar nada.
+
+Si además quieres que funcione **sin red**, el instalador puede incluir un segundo backend local:
 
 1. Compila el sidecar de `src-tauri/binaries/whisper-sidecar/` para cada plataforma y copia el binario a `src-tauri/resources/binaries/` con el nombre `kinkel-whisper` (`kinkel-whisper.exe` en Windows).
 2. Descarga `ggml-base.bin` (multilingüe) y cópialo a `src-tauri/resources/models/`. Para inglés también se reconoce `ggml-base.en.bin`.
 3. `pnpm tauri build` incluye ambos recursos en el instalador (~150 MB extra).
 
-Mientras esos archivos no estén presentes, `speech_status` devuelve `available: false` y la actividad de pronunciación muestra un aviso; el resto de la app funciona igual. También se pueden usar las variables `KINKEL_WHISPER_BIN` y `KINKEL_WHISPER_MODEL` para apuntar a ubicaciones alternativas.
+La app elige automáticamente el mejor backend disponible. En plataformas sin reconocimiento de voz (p. ej. Firefox o WebKitGTK), la actividad ofrece **práctica de repetición con autoevaluación** en vez de un error. También se pueden usar las variables `KINKEL_WHISPER_BIN` y `KINKEL_WHISPER_MODEL` para apuntar a ubicaciones alternativas.
 
 ## Qué incluye
 

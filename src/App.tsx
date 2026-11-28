@@ -382,6 +382,7 @@ export default function App() {
   const [pronStatus, setPronStatus] = useState<
     "idle" | "listening" | "done" | "error"
   >("idle");
+  const [pronSelfDone, setPronSelfDone] = useState(false);
   const [pronTranscript, setPronTranscript] = useState("");
   const [pronScore, setPronScore] = useState<number | null>(null);
   const [pronWords, setPronWords] = useState<WordScore[]>([]);
@@ -533,6 +534,7 @@ export default function App() {
   useEffect(() => {
     speech.stop();
     setPronStatus("idle");
+    setPronSelfDone(false);
   }, [mode, textId]);
 
   const playText = (text: string, lang = settings.contentLang) => {
@@ -596,7 +598,8 @@ export default function App() {
       setPronStatus("done");
       if (score >= 80) sounds.playComplete();
     } catch {
-      setPronStatus("error");
+      // Sin resultado audible: volvemos al estado inicial para reintentar.
+      setPronStatus("idle");
     }
   };
 
@@ -1512,9 +1515,17 @@ export default function App() {
               score={pronScore}
               words={pronWords}
               available={speechAvailable}
+              selfDone={pronSelfDone}
               onPlay={readText}
               onSpeak={() => void speakPronunciation()}
-              onAgain={() => setPronStatus("idle")}
+              onSelfDone={() => {
+                setPronSelfDone(true);
+                sounds.playComplete();
+              }}
+              onAgain={() => {
+                setPronStatus("idle");
+                setPronSelfDone(false);
+              }}
               onNext={() => resetTyping(nextTextId())}
             />
           ) : mode === "story" ? (
