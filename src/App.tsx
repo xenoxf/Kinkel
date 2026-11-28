@@ -10,6 +10,7 @@ import { Keyboard } from "./components/Keyboard";
 import { TextStage } from "./components/TextStage";
 import {
   DownloadIcon,
+  LanguagesIcon,
   SpeakerIcon,
   SpeakerOffIcon,
   TrashIcon,
@@ -1364,8 +1365,9 @@ export default function App() {
           })}
         </div>
         <div className="topbar-actions">
-          <label className="preset-select">
+          <label className="preset-select icon-btn">
             <span className="sr-only">{t("settings.preset")}</span>
+            <LanguagesIcon size={20} />
             <select
               value={presetFor(settings)?.id ?? "es"}
               onChange={(event) => changePreset(event.target.value as Preset["id"])}
