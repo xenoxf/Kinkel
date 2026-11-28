@@ -1,59 +1,54 @@
 /**
- * Progreso del modo Mecanografía: precisión, PPM, estrellas y errores por
- * tecla. Se guarda en localStorage (`kinkel:typing-v1`), sin red.
+ * Adaptador del modo Mecanografía al progreso v2. La interfaz que consume
+ * la app no cambia, pero los datos se guardan ahora por perfil.
  */
-export interface LessonStats {
-  completed: boolean;
-  attempts: number;
-  bestPpm: number;
-  bestAccuracy: number;
-  stars: number;
-}
+import {
+  activeProfile,
+  loadProgress,
+  saveProgress,
+  touchStreak,
+  updateActiveProfile,
+  type LessonStats,
+} from "../../progress/progress";
+
+export type { LessonResult, LessonStats } from "../../progress/progress";
+import type { LessonResult } from "../../progress/progress";
 
 export interface TypingProgress {
   lessons: Record<string, LessonStats>;
   /** Código físico → nº de pulsaciones erróneas. */
   keyErrors: Record<string, number>;
-  /** Última lección abierta, para retomar donde quedaste. */
   lastLessonId?: string;
 }
 
-const STORAGE_TYPING = "kinkel:typing-v1";
+export const EMPTY_PROGRESS: TypingProgress = { lessons: {}, keyErrors: {} };
 
-export const EMPTY_PROGRESS: TypingProgress = {
-  lessons: {},
-  keyErrors: {},
-};
+function toView(profile: ReturnType<typeof activeProfile>): TypingProgress {
+  return {
+    lessons: { ...profile.lessons },
+    keyErrors: { ...profile.keyErrors },
+    lastLessonId: profile.lastLessonId,
+  };
+}
 
 export function loadTypingProgress(): TypingProgress {
-  try {
-    const raw = localStorage.getItem(STORAGE_TYPING);
-    if (!raw) return { ...EMPTY_PROGRESS };
-    const parsed = JSON.parse(raw) as Partial<TypingProgress> | null;
-    if (!parsed || typeof parsed !== "object") return { ...EMPTY_PROGRESS };
-    return {
-      lessons:
-        parsed.lessons && typeof parsed.lessons === "object"
-          ? (parsed.lessons as Record<string, LessonStats>)
-          : {},
-      keyErrors:
-        parsed.keyErrors && typeof parsed.keyErrors === "object"
-          ? (parsed.keyErrors as Record<string, number>)
-          : {},
-      lastLessonId:
-        typeof parsed.lastLessonId === "string" ? parsed.lastLessonId : undefined,
-    };
-  } catch {
-    return { ...EMPTY_PROGRESS };
-  }
+  return toView(activeProfile(loadProgress()));
 }
 
 export function saveTypingProgress(progress: TypingProgress): void {
-  try {
-    localStorage.setItem(STORAGE_TYPING, JSON.stringify(progress));
-  } catch {
-    /* sin almacenamiento: se ignora */
-  }
+  const current = loadProgress();
+  const next = updateActiveProfile(current, (profile) =>
+    touchStreak(
+      {
+        ...profile,
+        lessons: progress.lessons,
+        keyErrors: progress.keyErrors,
+        lastLessonId: progress.lastLessonId,
+      },
+      Date.now(),
+    ),
+  );
+  saveProgress(next);
 }
 
 /** Palabras por minuto: 1 palabra = 5 caracteres correctos. */
@@ -74,12 +69,6 @@ export function starsFor(accuracy: number): number {
   if (accuracy >= 97) return 3;
   if (accuracy >= 90) return 2;
   return 1;
-}
-
-export interface LessonResult {
-  ppm: number;
-  accuracy: number;
-  stars: number;
 }
 
 /**

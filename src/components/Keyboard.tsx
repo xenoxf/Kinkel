@@ -1,8 +1,12 @@
-import type { ReactNode } from "react";
-import { KEYBOARD_KEYS } from "../keyboard/layout";
+import type { CSSProperties, ReactNode } from "react";
+import type { KeyDef } from "../keyboard/layout";
 import { Key } from "./Key";
 
 interface KeyboardProps {
+  keys: readonly KeyDef[];
+  /** Ancho del teclado en unidades (15 en ANSI, 16 en ABNT2). */
+  units: number;
+  ariaLabel?: string;
   pressed: ReadonlySet<string>;
   shiftHeld: boolean;
   capsOn: boolean;
@@ -13,11 +17,26 @@ interface KeyboardProps {
   overlay?: ReactNode;
 }
 
-export function Keyboard({ pressed, shiftHeld, capsOn, pendingAccent, nextKey, overlay }: KeyboardProps) {
+export function Keyboard({
+  keys,
+  units,
+  ariaLabel = "Teclado en pantalla",
+  pressed,
+  shiftHeld,
+  capsOn,
+  pendingAccent,
+  nextKey,
+  overlay,
+}: KeyboardProps) {
+  const wrapStyle = { "--deck-units": units } as CSSProperties;
+  const gridStyle = {
+    gridTemplateColumns: `repeat(${units * 4}, 1fr)`,
+  } as CSSProperties;
+
   return (
-    <div className="keyboard-wrap">
-      <div className="keyboard" role="img" aria-label="Teclado latinoamericano en pantalla">
-        {KEYBOARD_KEYS.map((def) => {
+    <div className="keyboard-wrap" style={wrapStyle}>
+      <div className="keyboard" role="img" aria-label={ariaLabel} style={gridStyle}>
+        {keys.map((def) => {
           const accentPending =
             def.kind === "dead" &&
             pendingAccent !== null &&

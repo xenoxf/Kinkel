@@ -1,0 +1,15 @@
+[package]
+name = "kinkel-whisper"
+version = "0.1.0"
+edition = "2021"
+description = "Motor local de transcripción para Kinkel (sin red)"
+
+[dependencies]
+whisper-rs = "0.14"
+hound = "3"
+
+[profile.release]
+lto = true
+opt-level = 3
+strip = true
+panic = "abort"

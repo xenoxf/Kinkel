@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { motion } from "framer-motion";
 import * as sounds from "./audio/sounds";
+import * as speech from "./audio/speech";
+import { listenAndTranscribe, speechStatus } from "./audio/recognition";
 import { DownloadModal } from "./components/DownloadModal";
 import { Key } from "./components/Key";
 import { Keyboard } from "./components/Keyboard";
@@ -20,13 +22,13 @@ import {
 } from "./game/boardView";
 import { CELL_W } from "./game/metrics";
 import {
-  ACCENTS,
-  KEY_BY_CODE,
   keyDefForEvent,
   resolveChar,
   type KeyDef,
   type Finger,
 } from "./keyboard/layout";
+import { getLayout } from "./keyboard/layouts";
+import { useI18n } from "./i18n";
 import {
   BookIcon,
   EyeIcon,
@@ -34,13 +36,45 @@ import {
   KeyboardIcon,
   PenguinIcon,
 } from "./components/Icons";
-import { loadMode, modeTagline, saveMode, MODES } from "./modes/registry";
+import { loadMode, saveMode, MODES } from "./modes/registry";
 import type { ModeId } from "./modes/types";
 import { Hands } from "./modes/typing/Hands";
+import { DictationStage } from "./modes/dictation/DictationStage";
+import { PronunciationStage } from "./modes/pronunciation/PronunciationStage";
+import { StoryStage } from "./modes/story/StoryStage";
+import { GuessStage } from "./modes/guess/GuessStage";
+import {
+  dictationItems,
+  guessTargets,
+  storiesForLang,
+} from "./modes/activities/content";
+import { scorePronunciation, type WordScore } from "./modes/pronunciation/score";
+import { levelForText, unlockedLevel } from "./modes/curriculum";
+import {
+  activeProfile,
+  loadProgress,
+  recordSkill,
+  recordWordReview,
+  reviewDue,
+  saveProgress,
+  updateActiveProfile,
+} from "./progress/progress";
 import { TypingStage } from "./modes/typing/TypingStage";
 import { TextMenu } from "./modes/typing/TextMenu";
-import { TEXT_BY_ID, TYPING_TEXTS } from "./modes/typing/content";
-import { keyForChar } from "./modes/typing/keysFor";
+import {
+  isTextIdForLang,
+  textMapForLang,
+  textsForLang,
+} from "./modes/typing/content";
+import {
+  applyPreset,
+  loadSettings,
+  presetFor,
+  saveSettings,
+  PRESETS,
+  type ContentLang,
+  type Preset,
+} from "./settings/settings";
 import {
   computeAccuracy,
   computePpm,
@@ -255,24 +289,8 @@ function loadHandsHidden(): boolean {
   }
 }
 
-/**
- * Al escribir no importan ni las mayúsculas ni las tildes: `h` vale por `H`
- * e `i` vale por `í`. La ñ sí cuenta como letra aparte del alfabeto.
- */
-const ENYE_SLOT = "\u0000";
-
-function typingFold(text: string): string {
-  return text
-    .toLocaleLowerCase("es")
-    .replace(/\u00f1/g, ENYE_SLOT) // la ñ no se descompone: es una letra distinta
-    .normalize("NFD")
-    .replace(/\p{M}+/gu, "") // quita tildes y diéresis (á→a, ü→u, …)
-    .replace(new RegExp(ENYE_SLOT, "g"), "\u00f1");
-}
-
-function sameTypedChar(a: string, b: string): boolean {
-  return typingFold(a) === typingFold(b);
-}
+// El plegado depende del layout activo (ver KeyboardLayout.fold): en español
+// la ñ es letra distinta, en portugués lo es la ç, y en inglés no hay tildes.
 
 /** Sesión de escritura para el modo mecanografía (solo en memoria). */
 interface TypingSession {
@@ -316,6 +334,9 @@ function usePrefersReducedMotion(): boolean {
 
 export default function App() {
   const reducedMotion = usePrefersReducedMotion();
+  const { t } = useI18n();
+  const [settings, setSettings] = useState(loadSettings);
+  const layout = getLayout(settings.layout);
 
   const [lines, setLines] = useState<BoardCell[][]>(loadLines);
   const [flights, setFlights] = useState<Flight[]>([]);
@@ -339,8 +360,11 @@ export default function App() {
   const [typingProgress, setTypingProgress] =
     useState<TypingProgress>(loadTypingProgress);
   const [textId, setTextId] = useState<string>(() => {
+    const lang = loadSettings().contentLang;
     const saved = loadTypingProgress().lastLessonId;
-    return saved && TEXT_BY_ID.has(saved) ? saved : TYPING_TEXTS[0].id;
+    return saved && isTextIdForLang(lang, saved)
+      ? saved
+      : textsForLang(lang)[0].id;
   });
   const [textPickerOpen, setTextPickerOpen] = useState(false);
   const [handsHidden, setHandsHidden] = useState(loadHandsHidden);
@@ -349,6 +373,28 @@ export default function App() {
   // Espejo síncrono de la sesión: la rama de mecanografía debe leer siempre
   // el estado más reciente aunque varios keydowns caigan en el mismo tick.
   const typingSessionRef = useRef(typingSession);
+
+  // Dictado
+  const [dictationIndex, setDictationIndex] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [dictStatus, setDictStatus] = useState<"correct" | "wrong" | null>(null);
+  // Pronunciación
+  const [pronStatus, setPronStatus] = useState<
+    "idle" | "listening" | "done" | "error"
+  >("idle");
+  const [pronTranscript, setPronTranscript] = useState("");
+  const [pronScore, setPronScore] = useState<number | null>(null);
+  const [pronWords, setPronWords] = useState<WordScore[]>([]);
+  const [speechAvailable, setSpeechAvailable] = useState(false);
+  // Cuentos y juego de teclas
+  const [storyIndex, setStoryIndex] = useState(0);
+  const [storyTyped, setStoryTyped] = useState("");
+  const [storyStatus, setStoryStatus] = useState<"correct" | "wrong" | "done" | null>(null);
+  const [guessIndex, setGuessIndex] = useState(0);
+  const [guessScore, setGuessScore] = useState(0);
+  const [guessStreak, setGuessStreak] = useState(0);
+  const [guessStatus, setGuessStatus] = useState<"idle" | "correct" | "wrong">("idle");
+
   const [maxLineUnits, setMaxLineUnits] = useState(() =>
     Math.max(10, Math.floor((window.innerWidth - 320) / CELL_W)),
   );
@@ -368,18 +414,71 @@ export default function App() {
     };
   }, [mode]);
 
-  const typingText = TEXT_BY_ID.get(textId) ?? TYPING_TEXTS[0];
+  useEffect(() => {
+    saveSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    document.documentElement.lang = settings.uiLang;
+  }, [settings.uiLang]);
+
+  const changePreset = (id: Preset["id"]) => {
+    setSettings((prev) => applyPreset(prev, id));
+    updatePendingAccent(null);
+  };
+
+  /** Al escribir no importan mayúsculas ni tildes; cada idioma conserva
+   *  sus letras distintas (ñ, ç) según el layout activo. */
+  const sameTypedChar = (a: string, b: string) =>
+    layout.fold(a) === layout.fold(b);
+
+  const texts = textsForLang(settings.contentLang);
+  const textMap = useMemo(
+    () => textMapForLang(settings.contentLang),
+    [settings.contentLang],
+  );
+  const typingText = textMap.get(textId) ?? texts[0];
   const targetChars = useMemo(
     () => Array.from(typingText.contenido),
     [typingText],
   );
+
+  const dictationList = useMemo(
+    () => dictationItems(settings.contentLang),
+    [settings.contentLang],
+  );
+  const dictationItem =
+    dictationList[dictationIndex % Math.max(1, dictationList.length)] ?? null;
+  const stories = storiesForLang(settings.contentLang);
+  const episode = stories[storyIndex] ?? null;
+  const targets = useMemo(() => guessTargets(layout), [layout]);
+  const guessTarget = targets[guessIndex % Math.max(1, targets.length)];
+  const srsBoxFor = (word: string) =>
+    activeProfile(loadProgress()).words[
+      `${settings.contentLang}:${word.toLocaleLowerCase(settings.contentLang)}`
+    ]?.box ?? 0;
+  const mastery = activeProfile(loadProgress()).skills;
+  const currentLevel = levelForText(settings.contentLang, textId);
+  const allowedLevel = unlockedLevel(mastery);
+  const currentMode = MODES.find((entry) => entry.id === mode) ?? MODES[0];
 
   const switchMode = (next: ModeId) => {
     if (next === mode) return;
     setMode(next);
     saveMode(next);
     updatePendingAccent(null);
+    speech.stop();
   };
+
+  useEffect(() => {
+    let alive = true;
+    void speechStatus().then((status) => {
+      if (alive) setSpeechAvailable(status.available);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const persistLastLesson = useCallback((id: string) => {
     setTypingProgress((prev) => {
@@ -400,12 +499,122 @@ export default function App() {
     persistLastLesson(target);
   };
 
+  // Al cambiar de idioma de contenido, el texto anterior ya no pertenece
+  // al paquete activo: empezamos por el primero del nuevo idioma.
+  useEffect(() => {
+    if (!isTextIdForLang(settings.contentLang, textId)) {
+      resetTyping(textsForLang(settings.contentLang)[0].id);
+    }
+  }, [settings.contentLang, textId]);
+
   const nextText = (() => {
-    const index = TYPING_TEXTS.findIndex((entry) => entry.id === textId);
-    if (index < 0 || index >= TYPING_TEXTS.length - 1) return null;
-    const next = TYPING_TEXTS[index + 1];
+    const index = texts.findIndex((entry) => entry.id === textId);
+    if (index < 0 || index >= texts.length - 1) return null;
+    const next = texts[index + 1];
     return () => resetTyping(next.id);
   })();
+
+  const readText = () => {
+    speech.speak({
+      text: typingText.contenido,
+      lang: settings.voiceLang,
+      rate: 0.92,
+    });
+  };
+
+  const readInstructions = () => {
+    speech.speak({
+      text: t("kids.instructions"),
+      lang: settings.uiLang,
+      rate: 0.95,
+    });
+  };
+
+  useEffect(() => {
+    speech.stop();
+    setPronStatus("idle");
+  }, [mode, textId]);
+
+  const playText = (text: string, lang = settings.contentLang) => {
+    speech.speak({ text, lang, rate: 0.85 });
+  };
+
+  const checkDictation = () => {
+    if (!dictationItem) return;
+    const correct = layout.fold(draft.trim()) === layout.fold(dictationItem.word);
+    if (correct) {
+      const next = updateActiveProfile(loadProgress(), (profile) =>
+        recordWordReview(
+          profile,
+          dictationItem.word,
+          dictationItem.lang as ContentLang,
+          true,
+          Date.now(),
+        ),
+      );
+      saveProgress(next);
+      setDictStatus("correct");
+      sounds.playComplete();
+    } else {
+      setDictStatus("wrong");
+      sounds.playError();
+    }
+  };
+
+  const nextDictation = () => {
+    setDictationIndex((index) => index + 1);
+    setDraft("");
+    setDictStatus(null);
+  };
+
+  const reviewDueWords = () => {
+    const due = reviewDue(activeProfile(loadProgress()), Date.now());
+    if (due.length === 0) return;
+    const word = due[0].word.toLocaleLowerCase();
+    const index = dictationList.findIndex(
+      (item) => item.word.toLocaleLowerCase() === word,
+    );
+    if (index >= 0) setDictationIndex(index);
+    setDraft("");
+    setDictStatus(null);
+  };
+
+  const speakPronunciation = async () => {
+    if (!speechAvailable) return;
+    speech.stop();
+    setPronStatus("listening");
+    try {
+      const transcript = await listenAndTranscribe(settings.voiceLang, 4);
+      const { score, words } = scorePronunciation(
+        typingText.contenido,
+        transcript,
+        layout.fold,
+      );
+      setPronTranscript(transcript);
+      setPronScore(score);
+      setPronWords(words);
+      setPronStatus("done");
+      if (score >= 80) sounds.playComplete();
+    } catch {
+      setPronStatus("error");
+    }
+  };
+
+  const advanceStory = () => {
+    setStoryIndex((index) => index + 1);
+    setStoryTyped("");
+    setStoryStatus(null);
+  };
+
+  const advanceGuess = () => {
+    setGuessIndex((index) => index + 1);
+    setGuessStatus("idle");
+  };
+
+  const nextTextId = () => {
+    const index = texts.findIndex((entry) => entry.id === textId);
+    return index >= 0 && index < texts.length - 1 ? texts[index + 1].id : textId;
+  };
 
   const toggleHands = () => {
     setHandsHidden((hidden) => {
@@ -444,6 +653,7 @@ export default function App() {
 
   useEffect(() => {
     sounds.setMuted(muted);
+    speech.setMuted(muted);
     try {
       localStorage.setItem(STORAGE_MUTED, muted ? "1" : "0");
     } catch {
@@ -516,7 +726,7 @@ export default function App() {
       return;
     }
 
-    const knownDef = KEY_BY_CODE[request.cell.code];
+    const knownDef = layout.keyByCode[request.cell.code];
     const keyEl =
       request.remote || !knownDef
         ? null
@@ -625,12 +835,12 @@ export default function App() {
     ? undefined
     : targetChars[typingSession.cursor];
   const nextFinger = expectedChar
-    ? (keyForChar(expectedChar)?.finger ?? null)
+    ? (layout.keyForChar(expectedChar)?.finger ?? null)
     : null;
   const pressedFingers = useMemo(() => {
     const set = new Set<Finger>();
     for (const code of pressed) {
-      const def = KEY_BY_CODE[code];
+      const def = layout.keyByCode[code];
       if (def) set.add(def.finger);
     }
     return set;
@@ -745,7 +955,7 @@ export default function App() {
 
     const accentPending = pendingAccentRef.current;
     if (accentPending) {
-      const composed = ACCENTS[accentPending]?.compose[produced];
+      const composed = layout.accents[accentPending]?.compose[produced];
       updatePendingAccent(null);
       if (composed) produced = composed;
     }
@@ -771,6 +981,12 @@ export default function App() {
         );
         result = { ppm, accuracy, stars: starsFor(accuracy) };
         const finished = result;
+        const skill = `level-${levelForText(settings.contentLang, typingText.id)}`;
+        saveProgress(
+          updateActiveProfile(loadProgress(), (profile) =>
+            recordSkill(profile, skill, finished.stars >= 2),
+          ),
+        );
         setTypingProgress((prev) => {
           const next = recordLessonResult(prev, typingText.id, finished);
           saveTypingProgress(next);
@@ -805,6 +1021,85 @@ export default function App() {
       saveTypingProgress(next);
       return next;
     });
+  };
+
+  /** Carácter producido por una tecla, con composición de acento pendiente. */
+  const charFromEvent = (def: KeyDef, event: KeyboardEvent): string | null => {
+    const shift = event.shiftKey;
+    const caps = event.getModifierState("CapsLock");
+    let produced: string | null = null;
+    if (def.kind === "space") produced = " ";
+    else if (def.kind === "letter" || def.kind === "punct") {
+      produced = resolveChar(def, shift, caps);
+    }
+    const accent = pendingAccentRef.current;
+    if (accent && produced) {
+      const composed = layout.accents[accent]?.compose[produced];
+      updatePendingAccent(null);
+      if (composed) produced = composed;
+    }
+    return produced;
+  };
+
+  const handleDictationKey = (def: KeyDef, event: KeyboardEvent) => {
+    if (def.kind === "dead") {
+      updatePendingAccent(event.shiftKey ? def.shiftLabel ?? def.label : def.label);
+      return;
+    }
+    if (def.kind === "backspace") {
+      setDraft((current) => current.slice(0, -1));
+      setDictStatus(null);
+      return;
+    }
+    if (def.kind === "enter") {
+      checkDictation();
+      return;
+    }
+    const produced = charFromEvent(def, event);
+    if (produced) {
+      setDraft((current) => current + produced);
+      setDictStatus(null);
+    }
+  };
+
+  const handleStoryKey = (def: KeyDef, event: KeyboardEvent) => {
+    if (!episode || storyStatus === "correct") return;
+    if (def.kind === "dead") {
+      updatePendingAccent(event.shiftKey ? def.shiftLabel ?? def.label : def.label);
+      return;
+    }
+    if (def.kind === "backspace") {
+      setStoryTyped((current) => current.slice(0, -1));
+      setStoryStatus(null);
+      return;
+    }
+    const produced = charFromEvent(def, event);
+    if (!produced) return;
+    const next = storyTyped + produced;
+    setStoryTyped(next);
+    const wanted = layout.fold(episode.target);
+    if (layout.fold(next) === wanted) {
+      setStoryStatus("correct");
+      sounds.playComplete();
+      window.setTimeout(advanceStory, 900);
+    } else if (!wanted.startsWith(layout.fold(next))) {
+      setStoryStatus("wrong");
+    }
+  };
+
+  const handleGuessKey = (def: KeyDef, event: KeyboardEvent) => {
+    if (["mod", "shift", "caps", "tab"].includes(def.kind)) return;
+    if (event.code === guessTarget.code) {
+      setGuessScore((score) => score + 1);
+      setGuessStreak((streak) => streak + 1);
+      setGuessStatus("correct");
+      sounds.playComplete();
+      window.setTimeout(advanceGuess, 600);
+    } else {
+      setGuessStreak(0);
+      setGuessStatus("wrong");
+      sounds.playError();
+    }
   };
 
   const handleBackspace = () => {
@@ -862,7 +1157,7 @@ export default function App() {
   const handleCharKey = (def: KeyDef, event: KeyboardEvent) => {
     const shift = event.shiftKey;
     const caps = event.getModifierState("CapsLock");
-    const known = KEY_BY_CODE[def.code];
+    const known = layout.keyByCode[def.code];
 
     let char = known
       ? resolveChar(def, shift, caps)
@@ -873,7 +1168,7 @@ export default function App() {
 
     const accentPending = pendingAccentRef.current;
     if (accentPending) {
-      const composed = ACCENTS[accentPending]?.compose[char];
+      const composed = layout.accents[accentPending]?.compose[char];
       updatePendingAccent(null);
       if (composed) char = composed;
     }
@@ -892,7 +1187,7 @@ export default function App() {
       return;
     }
 
-    const def = keyDefForEvent(event);
+    const def = keyDefForEvent(event, layout.keyByCode);
 
     if (shouldPreventDefault(event)) event.preventDefault();
 
@@ -909,6 +1204,19 @@ export default function App() {
 
     sounds.playKey(def.code);
 
+    if (mode === "dictation") {
+      handleDictationKey(def, event);
+      return;
+    }
+    if (mode === "story") {
+      handleStoryKey(def, event);
+      return;
+    }
+    if (mode === "guess") {
+      handleGuessKey(def, event);
+      return;
+    }
+    if (mode === "pronunciation") return; // la frase se responde con la voz
     if (mode === "typing") {
       handleTypingKey(def, event);
       return;
@@ -1024,11 +1332,11 @@ export default function App() {
           <img className="brand-icon" src="/kinkel.svg" alt="" />
           <div className="brand-text">
             <h1 className="brand-name">Kinkel</h1>
-            <p className="brand-tag">{modeTagline(mode)}</p>
+            <p className="brand-tag">{t(currentMode.taglineKey)}</p>
           </div>
         </div>
-        <div className="mode-switch" role="tablist" aria-label="Modo de la app">
-          {MODES.map((entry) => {
+        <div className="mode-switch" role="tablist" aria-label={t("mode.switch")}>
+          {MODES.filter((entry) => entry.id === "kids" || entry.id === "typing").map((entry) => {
             const active = mode === entry.id;
             return (
               <button
@@ -1043,12 +1351,42 @@ export default function App() {
                 }}
               >
                 {entry.id === "kids" ? <PenguinIcon size={18} /> : <KeyboardIcon size={18} />}
-                <span>{entry.label}</span>
+                <span>{t(entry.labelKey)}</span>
               </button>
             );
           })}
         </div>
         <div className="topbar-actions">
+          <label className="activity-select">
+            <span className="sr-only">{t("activity.select")}</span>
+            <select
+              value={mode}
+              onChange={(event) => switchMode(event.target.value as ModeId)}
+              title={t("activity.select")}
+              aria-label={t("activity.select")}
+            >
+              {MODES.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {t(entry.labelKey)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="preset-select">
+            <span className="sr-only">{t("settings.preset")}</span>
+            <select
+              value={presetFor(settings)?.id ?? "es"}
+              onChange={(event) => changePreset(event.target.value as Preset["id"])}
+              title={t("settings.preset")}
+              aria-label={t("settings.preset")}
+            >
+              {PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {t(preset.labelKey)}
+                </option>
+              ))}
+            </select>
+          </label>
           {mode === "typing" ? (
             <div className="text-menu-wrap">
               <button
@@ -1062,8 +1400,8 @@ export default function App() {
                   setTextPickerOpen((open) => !open);
                   event.currentTarget.blur();
                 }}
-                title="Elegir texto"
-                aria-label="Elegir texto"
+                title={t("action.chooseText")}
+                aria-label={t("action.chooseText")}
                 aria-haspopup="menu"
                 aria-expanded={textPickerOpen}
               >
@@ -1071,6 +1409,7 @@ export default function App() {
               </button>
               {textPickerOpen ? (
                 <TextMenu
+                  texts={texts}
                   progress={typingProgress}
                   currentId={textId}
                   onSelect={(id) => {
@@ -1090,8 +1429,8 @@ export default function App() {
                 setDownloadOpen(true);
                 event.currentTarget.blur();
               }}
-              title="Descargar para escritorio"
-              aria-label="Descargar para escritorio"
+              title={t("action.download")}
+              aria-label={t("action.download")}
               aria-haspopup="dialog"
               aria-expanded={downloadOpen}
             >
@@ -1105,8 +1444,8 @@ export default function App() {
               setMuted((value) => !value);
               event.currentTarget.blur();
             }}
-            title={muted ? "Activar sonido" : "Silenciar"}
-            aria-label={muted ? "Activar sonido" : "Silenciar"}
+            title={muted ? t("action.unmute") : t("action.mute")}
+            aria-label={muted ? t("action.unmute") : t("action.mute")}
             aria-pressed={muted}
           >
             {muted ? <SpeakerOffIcon /> : <SpeakerIcon />}
@@ -1118,8 +1457,8 @@ export default function App() {
               setConfirmClear(true);
               event.currentTarget.blur();
             }}
-            title="Borrar todo"
-            aria-label="Borrar todo"
+            title={t("action.clear")}
+            aria-label={t("action.clear")}
           >
             <TrashIcon />
           </button>
@@ -1129,8 +1468,13 @@ export default function App() {
       <div className="container">
         <div className="stage-holder" ref={stageHolderRef}>
           {mode === "kids" ? (
-            <TextStage lines={lines} caret={caret} flashLine={flashLine} />
-          ) : (
+            <TextStage
+              lines={lines}
+              caret={caret}
+              flashLine={flashLine}
+              onReadInstructions={readInstructions}
+            />
+          ) : mode === "typing" ? (
             <TypingStage
               text={typingText}
               cursor={typingSession.cursor}
@@ -1139,8 +1483,62 @@ export default function App() {
               done={typingSession.result !== null}
               result={typingSession.result}
               reducedMotion={reducedMotion}
+              keyForChar={layout.keyForChar}
+              onRead={readText}
+              level={currentLevel}
+              unlockedLevel={allowedLevel}
               onRestart={() => resetTyping()}
               onNextText={nextText}
+            />
+          ) : mode === "dictation" ? (
+            <DictationStage
+              item={dictationItem}
+              dueCount={reviewDue(activeProfile(loadProgress()), Date.now()).length}
+              box={dictationItem ? srsBoxFor(dictationItem.word) : 0}
+              draft={draft}
+              status={dictStatus}
+              keyErrors={typingProgress.keyErrors}
+              keys={layout.keys}
+              onPlay={() => dictationItem && playText(dictationItem.word)}
+              onCheck={checkDictation}
+              onNext={nextDictation}
+              onReview={reviewDueWords}
+            />
+          ) : mode === "pronunciation" ? (
+            <PronunciationStage
+              phrase={typingText.contenido}
+              status={pronStatus}
+              transcript={pronTranscript}
+              score={pronScore}
+              words={pronWords}
+              available={speechAvailable}
+              onPlay={readText}
+              onSpeak={() => void speakPronunciation()}
+              onAgain={() => setPronStatus("idle")}
+              onNext={() => resetTyping(nextTextId())}
+            />
+          ) : mode === "story" ? (
+            <StoryStage
+              episode={episode}
+              index={storyIndex}
+              total={stories.length}
+              typed={storyTyped}
+              status={storyStatus}
+              onPlay={() => episode && playText(episode.text)}
+              onRestart={() => {
+                setStoryIndex(0);
+                setStoryTyped("");
+                setStoryStatus(null);
+              }}
+            />
+          ) : (
+            <GuessStage
+              label={guessTarget.label}
+              score={guessScore}
+              streak={guessStreak}
+              status={guessStatus}
+              onPlay={() => playText(guessTarget.label)}
+              onSkip={advanceGuess}
             />
           )}
         </div>
@@ -1153,11 +1551,14 @@ export default function App() {
               </div>
             ) : null}
             <Keyboard
+              keys={layout.keys}
+              units={layout.units}
+              ariaLabel={t("keyboard.aria")}
               pressed={pressed}
               shiftHeld={shiftHeld}
               capsOn={capsOn}
               pendingAccent={pendingAccent}
-              nextKey={mode === "typing" && expectedChar ? keyForChar(expectedChar)?.code ?? null : null}
+              nextKey={mode === "typing" && expectedChar ? layout.keyForChar(expectedChar)?.code ?? null : null}
               overlay={
                 mode === "typing" ? (
                   <div className={`hands-zone${handsHidden ? " hands-zone--hidden" : ""}`}>
@@ -1244,8 +1645,8 @@ export default function App() {
             aria-labelledby="clear-title"
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <h2 id="clear-title">¿Borrar todo?</h2>
-            <p>Se borrarán todas tus letras. Esta acción no se puede deshacer.</p>
+            <h2 id="clear-title">{t("clear.title")}</h2>
+            <p>{t("clear.body")}</p>
             <div className="modal-actions">
               <button
                 type="button"
@@ -1255,7 +1656,7 @@ export default function App() {
                   event.currentTarget.blur();
                 }}
               >
-                Cancelar
+                {t("clear.cancel")}
               </button>
               <button
                 type="button"
@@ -1265,7 +1666,7 @@ export default function App() {
                   event.currentTarget.blur();
                 }}
               >
-                Sí, borrar
+                {t("clear.confirm")}
               </button>
             </div>
           </div>

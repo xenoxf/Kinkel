@@ -137,3 +137,61 @@ export const TYPING_TEXTS: readonly TypingText[] = [
 export const TEXT_BY_ID: ReadonlyMap<string, TypingText> = new Map(
   TYPING_TEXTS.map((text) => [text.id, text]),
 );
+
+/** Textos A1 en inglés. Solo caracteres producibles por el layout en-US. */
+export const EN_TEXTS: readonly TypingText[] = [
+  { id: "en-hello", titulo: "Hello", contenido: "Hello, my name is Anna." },
+  { id: "en-colors", titulo: "Colors", contenido: "The sky is blue and the sun is yellow." },
+  { id: "en-animals", titulo: "Animals", contenido: "I have a cat and a dog." },
+  { id: "en-family", titulo: "My family", contenido: "My mother is a teacher and my father is a doctor." },
+  { id: "en-food", titulo: "Food", contenido: "I like bread, cheese and apples." },
+  { id: "en-school", titulo: "At school", contenido: "The students read books in the classroom." },
+  { id: "en-numbers", titulo: "Numbers", contenido: "One, two, three, four, five, six, seven." },
+  { id: "en-days", titulo: "Days of the week", contenido: "Monday, Tuesday, Wednesday, Thursday, Friday." },
+  { id: "en-weather", titulo: "The weather", contenido: "It is raining today, but tomorrow will be sunny." },
+  { id: "en-body", titulo: "My body", contenido: "I have two eyes, one nose and two ears." },
+  { id: "en-house", titulo: "My house", contenido: "The kitchen is big and the bedroom is small." },
+  { id: "en-clothes", titulo: "Clothes", contenido: "She wears a red dress and black shoes." },
+  { id: "en-hobbies", titulo: "Hobbies", contenido: "I play football and I listen to music." },
+  { id: "en-city", titulo: "The city", contenido: "The bus goes to the city center every morning." },
+  { id: "en-alphabet", titulo: "The alphabet", contenido: "A, B, C, D, E, F, G, H, I, J, K, L, M, N." },
+];
+
+/** Textos A1 en portugués brasileño (ABNT2: ç, ã, õ, acentos agudos). */
+export const PT_TEXTS: readonly TypingText[] = [
+  { id: "pt-ola", titulo: "Olá", contenido: "Olá, meu nome é Ana." },
+  { id: "pt-cores", titulo: "Cores", contenido: "O céu é azul e o sol é amarelo." },
+  { id: "pt-animais", titulo: "Animais", contenido: "Eu tenho um gato e um cachorro." },
+  { id: "pt-familia", titulo: "Minha família", contenido: "Minha mãe é professora e meu pai é médico." },
+  { id: "pt-comida", titulo: "Comida", contenido: "Eu gosto de pão, queijo e maçã." },
+  { id: "pt-escola", titulo: "Na escola", contenido: "Os alunos leem livros na sala de aula." },
+  { id: "pt-numeros", titulo: "Números", contenido: "Um, dois, três, quatro, cinco, seis, sete." },
+  { id: "pt-dias", titulo: "Dias da semana", contenido: "Segunda, terça, quarta, quinta e sexta." },
+  { id: "pt-tempo", titulo: "O tempo", contenido: "Hoje está chovendo, mas amanhã vai estar ensolarado." },
+  { id: "pt-corpo", titulo: "Meu corpo", contenido: "Eu tenho dois olhos, um nariz e duas orelhas." },
+  { id: "pt-casa", titulo: "Minha casa", contenido: "A cozinha é grande e o quarto é pequeno." },
+  { id: "pt-roupas", titulo: "Roupas", contenido: "Ela veste um vestido vermelho e sapatos pretos." },
+  { id: "pt-esportes", titulo: "Esportes", contenido: "Eu jogo futebol e escuto música." },
+  { id: "pt-cidade", titulo: "A cidade", contenido: "O carro vai para o centro da cidade toda manhã." },
+  { id: "pt-alfabeto", titulo: "O alfabeto", contenido: "A, B, C, Ç, D, E, F, G, H, I, J, K, L, M, N." },
+];
+
+export const TEXTS_BY_LANG = {
+  "es-419": TYPING_TEXTS,
+  en: EN_TEXTS,
+  "pt-BR": PT_TEXTS,
+} as const;
+
+export type ContentLang = keyof typeof TEXTS_BY_LANG;
+
+export function textsForLang(lang: string): readonly TypingText[] {
+  return TEXTS_BY_LANG[lang as ContentLang] ?? TYPING_TEXTS;
+}
+
+export function textMapForLang(lang: string): ReadonlyMap<string, TypingText> {
+  return new Map(textsForLang(lang).map((text) => [text.id, text]));
+}
+
+export function isTextIdForLang(lang: string, id: string): boolean {
+  return textsForLang(lang).some((text) => text.id === id);
+}

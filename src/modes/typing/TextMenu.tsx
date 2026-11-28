@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
-import { TYPING_TEXTS } from "./content";
+import { useI18n } from "../../i18n";
+import type { TypingText } from "./content";
 import type { TypingProgress } from "./stats";
 
 interface TextMenuProps {
+  texts: readonly TypingText[];
   progress: TypingProgress;
   currentId: string;
   onSelect: (id: string) => void;
@@ -15,7 +17,8 @@ interface TextMenuProps {
  * Muestra solo los títulos (sin descripciones) y las estrellas conseguidas,
  * para elegir rápido entre los 20 textos sin abrir un modal grande.
  */
-export function TextMenu({ progress, currentId, onSelect, onClose }: TextMenuProps) {
+export function TextMenu({ texts, progress, currentId, onSelect, onClose }: TextMenuProps) {
+  const { t } = useI18n();
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -37,9 +40,9 @@ export function TextMenu({ progress, currentId, onSelect, onClose }: TextMenuPro
   }, [onClose]);
 
   return (
-    <div className="text-menu" role="menu" aria-label="Elegir texto">
+    <div className="text-menu" role="menu" aria-label={t("menu.chooseText")}>
       <ul className="text-menu-list" ref={listRef}>
-        {TYPING_TEXTS.map((text) => {
+        {texts.map((text) => {
           const stars = progress.lessons[text.id]?.stars ?? 0;
           const active = text.id === currentId;
           return (
@@ -55,7 +58,7 @@ export function TextMenu({ progress, currentId, onSelect, onClose }: TextMenuPro
                 {stars > 0 ? (
                   <span
                     className="text-menu-stars"
-                    aria-label={`${stars} ${stars === 1 ? "estrella" : "estrellas"}`}
+                    aria-label={t("menu.stars", { n: stars })}
                   >
                     {"★".repeat(stars)}
                   </span>

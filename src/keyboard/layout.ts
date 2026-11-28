@@ -339,8 +339,11 @@ export function labelForEvent(event: KeyboardEvent): string {
  * cualquier pulsación (Ctrl, Alt, F5, flechas, teclas multimedia…) pueda
  * volar hasta la pizarra.
  */
-export function keyDefForEvent(event: KeyboardEvent): KeyDef {
-  const known = KEY_BY_CODE[event.code];
+export function keyDefForEvent(
+  event: KeyboardEvent,
+  keyByCode: Readonly<Record<string, KeyDef>> = KEY_BY_CODE,
+): KeyDef {
+  const known = keyByCode[event.code];
   if (known) return known;
 
   const label = labelForEvent(event);

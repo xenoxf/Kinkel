@@ -20,6 +20,7 @@ teclas muertas y su fila superior de números.
 | 2 | Modos: Niños 5–7 · **Mecanografía** (20 textos, manos sobre el teclado, PPM/precisión, estrellas), selector de modo | Parcial ✅ |
 | 2b | Pendiente: config de modo (pingüino mascota), confetti, cuentos del pingüino | Pendiente |
 | 3 | Empaquetado desktop con Tauri + releases automáticos (Windows/macOS/Linux) | ✅ |
+| 4 | Multiidioma, voz y actividades: UI ES/EN/PT-BR, teclados LATAM/US/ABNT2, textos por idioma, TTS, STT local, dictado, pronunciación, cuentos y juego | En curso |
 
 ## Modos
 
@@ -29,6 +30,28 @@ teclas muertas y su fila superior de números.
 | **Mecanografía** | Todos los públicos | Tema "estudio" claro y sobrio (blanco, azul marino, sin neones), pizarra simple solo con el texto a escribir, 20 textos con `titulo` y `contenido` (cuentos, trabalenguas, tabla periódica, ciencia…) elegidos desde el botón del header, manos SVG grandes amarillas tipo Simpson con vidrio *(glassmorphism)* a los lados del teclado, una por mano, con cada dedo pintado del color de sus teclas y cada tecla entera teñida con el color de su dedo (se ocultan con el ojo que aparece al pasar el cursor), PPM/precisión/estrellas guardadas en localStorage |
 
 El modo activo se persiste (`kinkel:mode-v1`) y también en `<html data-mode>` para el tema. El progreso de Mecanografía vive en `kinkel:typing-v1`.
+
+## Multiidioma y voz (fase 4)
+
+- Selector de **idioma y teclado** en el header: `Español · LATAM`, `English · US` y `Português · ABNT2`.
+- Cuatro ejes independientes: idioma de la interfaz, distribución del teclado, idioma del contenido e idioma de la voz. Se guardan en `kinkel:settings-v1`.
+- **Registro de layouts** (`src/keyboard/layouts.ts`): teclas, teclas muertas, plegado propio por idioma (ñ en español, ç en portugués) e inverso carácter → tecla/dedo.
+- **Textos por idioma**: 20 en español y 15 A1 en inglés y portugués; al cambiar de idioma se reinicia la lección con el primer texto del paquete.
+- **Voz sintetizada sin red** (Web Speech API): botón “Escuchar el texto” en Mecanografía e “Escuchar instrucciones” en Niños (pensado para niños que aún no leen). El botón de silencio afecta también a la voz.
+- **Progreso v2** (`kinkel:progress-v2`): perfiles, dominio por habilidad, repetición espaciada (Leitner), racha y migración automática desde `kinkel:typing-v1`.
+- **Cuatro actividades nuevas** seleccionables en el header: **Dictado** (escuchar → escribir, con repaso espaciado visible y mapa de calor de errores), **Pronunciación** (hablar → transcribir localmente → feedback por palabra), **Cuentos del pingüino** (episodios que avanzan al escribir la palabra resaltada) y **Adivina la tecla**.
+- **Currículo de 4 niveles** en Mecanografía: se desbloquea el siguiente al dominar el anterior (3 aciertos seguidos con ≥95 % de precisión). El estado vive en el progreso v2.
+- Tests con Vitest: `pnpm test` (23 pruebas).
+
+### Reconocimiento de voz local
+
+La transcripción corre en el dispositivo mediante un sidecar y nunca envía audio a la red:
+
+1. Compila el sidecar de `src-tauri/binaries/whisper-sidecar/` para cada plataforma y copia el binario a `src-tauri/resources/binaries/` con el nombre `kinkel-whisper` (`kinkel-whisper.exe` en Windows).
+2. Descarga `ggml-base.bin` (multilingüe) y cópialo a `src-tauri/resources/models/`. Para inglés también se reconoce `ggml-base.en.bin`.
+3. `pnpm tauri build` incluye ambos recursos en el instalador (~150 MB extra).
+
+Mientras esos archivos no estén presentes, `speech_status` devuelve `available: false` y la actividad de pronunciación muestra un aviso; el resto de la app funciona igual. También se pueden usar las variables `KINKEL_WHISPER_BIN` y `KINKEL_WHISPER_MODEL` para apuntar a ubicaciones alternativas.
 
 ## Qué incluye
 
@@ -111,7 +134,21 @@ Para instalar la app sin compilar, usa los instaladores del último release:
 
 ```
 src/
-  keyboard/layout.ts      # teclado LATAM: teclas, coordenadas, dedos y acentos
+  keyboard/layout.ts      # tipos y helpers del teclado (LATAM por defecto)
+  keyboard/layouts.ts     # registro de layouts: es-419, en-US, pt-BR (ABNT2)
+  i18n/                   # textos de la UI en es/en/pt-BR y hook useI18n
+  settings/settings.ts    # idioma, teclado, contenido, voz y presets
+  progress/progress.ts    # progreso v2: perfiles, SRS, racha y migración
+  audio/speech.ts         # voz del sistema (TTS, sin red)
+  audio/recognition.ts    # micrófono + transcripción vía sidecar local
+  modes/activities/       # dictado, cuentos y juego de teclas
+  modes/dictation/        # pizarra de dictado + mapa de calor
+  modes/pronunciation/    # transcripción y feedback por palabra
+  modes/story/            # cuentos del pingüino
+  modes/guess/            # adivina la tecla
+  modes/curriculum.ts     # niveles y desbloqueos
+  components/ErrorHeatmap.tsx
+  keyboard/layout.test.ts # coordenadas, plegado y tecla por carácter
   game/board.ts           # celdas de la pizarra (carácter + tecla de origen)
   game/boardView.ts       # ancho variable y tamaño legible de cada mini tecla
   game/metrics.ts         # métricas de la pizarra (celda y alto de línea)

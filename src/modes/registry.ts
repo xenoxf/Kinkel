@@ -7,11 +7,43 @@ export const MODES: readonly ModeDef[] = [
     id: "kids",
     label: "Niños 5–7",
     tagline: "¡Escribe y mira volar tus letras!",
+    labelKey: "mode.kids",
+    taglineKey: "tagline.kids",
   },
   {
     id: "typing",
     label: "Mecanografía",
     tagline: "Aprende a escribir con todos los dedos",
+    labelKey: "mode.typing",
+    taglineKey: "tagline.typing",
+  },
+  {
+    id: "dictation",
+    label: "Dictado",
+    tagline: "Escucha y escribe lo que oyes",
+    labelKey: "mode.dictation",
+    taglineKey: "tagline.dictation",
+  },
+  {
+    id: "pronunciation",
+    label: "Pronunciación",
+    tagline: "Lee en voz alta y mejora tu acento",
+    labelKey: "mode.pronunciation",
+    taglineKey: "tagline.pronunciation",
+  },
+  {
+    id: "story",
+    label: "Cuentos",
+    tagline: "Ayuda al pingüino a escribir su historia",
+    labelKey: "mode.story",
+    taglineKey: "tagline.story",
+  },
+  {
+    id: "guess",
+    label: "Adivina la tecla",
+    tagline: "Encuentra la tecla correcta",
+    labelKey: "mode.guess",
+    taglineKey: "tagline.guess",
   },
 ];
 

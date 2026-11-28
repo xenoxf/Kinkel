@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useI18n } from "../i18n";
 import { version } from "../../package.json";
 import {
   AppleIcon,
@@ -96,6 +97,7 @@ interface DownloadModalProps {
 }
 
 export function DownloadModal({ onClose }: DownloadModalProps) {
+  const { t } = useI18n();
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -130,13 +132,13 @@ export function DownloadModal({ onClose }: DownloadModalProps) {
           type="button"
           className="icon-btn modal-close"
           onClick={onClose}
-          title="Cerrar"
-          aria-label="Cerrar"
+          title={t("download.close")}
+          aria-label={t("download.close")}
         >
           <CloseIcon size={18} />
         </button>
 
-        <h2 id="download-title">Descargar Kinkel</h2>
+        <h2 id="download-title">{t("download.title")}</h2>
 
         <div className="download-options">
           {PLATFORMS.map((platform) => (
@@ -156,9 +158,9 @@ export function DownloadModal({ onClose }: DownloadModalProps) {
                 href={assetUrl(platform.primary)}
                 target="_blank"
                 rel="noreferrer"
-                title={`Descargar ${platform.primary.label} (${sizeLabel(platform.primary.mb)})`}
+                title={`${t("download.cta")} ${platform.primary.label} (${sizeLabel(platform.primary.mb)})`}
               >
-                Descargar{" "}
+                {t("download.cta")}{" "}
                 <span className="download-size">({sizeLabel(platform.primary.mb)})</span>
                 <DownloadIcon size={16} />
               </a>

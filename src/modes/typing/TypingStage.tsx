@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
+import { useI18n } from "../../i18n";
+import { SpeakerIcon } from "../../components/Icons";
+import { LEVELS } from "../curriculum";
+import type { KeyForChar } from "../../keyboard/layouts";
 import type { TypingText } from "./content";
 import type { LessonResult } from "./stats";
-import { keyForChar } from "./keysFor";
 
 interface TypingStageProps {
   text: TypingText;
@@ -13,6 +16,12 @@ interface TypingStageProps {
   done: boolean;
   result: LessonResult | null;
   reducedMotion: boolean;
+  /** Inverso del layout activo: carácter → tecla/dedo. */
+  keyForChar: (char: string) => KeyForChar | null;
+  /** Pronuncia el texto con la voz del idioma de contenido. */
+  onRead?: () => void;
+  level: number;
+  unlockedLevel: number;
   onRestart: () => void;
   onNextText: (() => void) | null;
 }
@@ -36,11 +45,12 @@ function StarIcon({ filled, size = 30 }: { filled: boolean; size?: number }) {
   );
 }
 
-function WordGroup({ word, baseIndex, cursor, shake }: {
+function WordGroup({ word, baseIndex, cursor, shake, keyForChar }: {
   word: string;
   baseIndex: number;
   cursor: number;
   shake: number;
+  keyForChar: (char: string) => KeyForChar | null;
 }) {
   return (
     <span className="typing-word">
@@ -88,9 +98,14 @@ export function TypingStage({
   done,
   result,
   reducedMotion,
+  keyForChar,
+  onRead,
+  level,
+  unlockedLevel,
   onRestart,
   onNextText,
 }: TypingStageProps) {
+  const { t } = useI18n();
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Mantiene visible el carácter activo mientras el texto avanza.
@@ -123,12 +138,47 @@ export function TypingStage({
   );
 
   return (
-    <section className="stage typing-stage" aria-label="Texto para escribir">
+    <section className="stage typing-stage" aria-label={t("typing.aria")}>
+      {onRead ? (
+        <button
+          type="button"
+          className="stage-read-btn"
+          onClick={onRead}
+          title={t("action.read")}
+          aria-label={t("action.read")}
+        >
+          <SpeakerIcon size={18} />
+          <span>{t("action.read")}</span>
+        </button>
+      ) : null}
+      <div className="level-strip" aria-label={t("mode.typing")}>
+        {LEVELS.map((entry) => (
+          <span
+            key={entry.number}
+            className={[
+              "level-chip",
+              entry.number === level ? "level-chip--current" : "",
+              entry.number > unlockedLevel ? "level-chip--locked" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            title={entry.number > unlockedLevel ? t("level.locked") : t(entry.labelKey)}
+          >
+            {entry.number > unlockedLevel ? "🔒" : entry.number}
+          </span>
+        ))}
+      </div>
       <div className="typing-body" ref={bodyRef}>
-        <p className="typing-text" aria-label={`Texto: ${text.contenido}`}>
+        <p className="typing-text" aria-label={t("typing.text", { text: text.contenido })}>
           {words.map(({ word, start }, index) => (
             <span key={index} className="typing-word-wrap">
-              <WordGroup word={word} baseIndex={start} cursor={cursor} shake={shake} />
+              <WordGroup
+                word={word}
+                baseIndex={start}
+                cursor={cursor}
+                shake={shake}
+                keyForChar={keyForChar}
+              />
               {index < words.length - 1 ? (
                 <span
                   data-idx={start + word.length}
@@ -165,7 +215,7 @@ export function TypingStage({
                   />
                 ))
               : null}
-            <h3>¡Texto completado!</h3>
+            <h3>{t("typing.done")}</h3>
             <div className="typing-stars">
               {[1, 2, 3].map((value) => (
                 <span
@@ -179,25 +229,25 @@ export function TypingStage({
             </div>
             <dl className="typing-result-stats">
               <div>
-                <dt>Velocidad</dt>
+                <dt>{t("typing.speed")}</dt>
                 <dd>{Math.round(result.ppm)} ppm</dd>
               </div>
               <div>
-                <dt>Precisión</dt>
+                <dt>{t("typing.accuracy")}</dt>
                 <dd>{Math.round(result.accuracy)}%</dd>
               </div>
               <div>
-                <dt>Errores</dt>
+                <dt>{t("typing.errors")}</dt>
                 <dd>{errors}</dd>
               </div>
             </dl>
             <div className="typing-result-actions">
               <button type="button" className="btn" onClick={onRestart}>
-                Repetir
+                {t("typing.repeat")}
               </button>
               {onNextText ? (
                 <button type="button" className="btn btn--primary" onClick={onNextText} autoFocus>
-                  Siguiente texto →
+                  {t("typing.next")}
                 </button>
               ) : null}
             </div>
