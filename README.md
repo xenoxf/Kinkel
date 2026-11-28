@@ -88,9 +88,9 @@ la app cae silenciosamente al respaldo del navegador; en los logs se ve
 
 ### Reconocimiento de voz
 
-La pronunciación usa **Vosk** cuando el motor local está instalado: la transcripción ocurre en el dispositivo, sin red y sin enviar audio a ningún servicio. Si no hay motor local, se usa la API de voz del navegador (`SpeechRecognition`, disponible en Chrome, Edge y WebView2). En plataformas sin reconocimiento (p. ej. Firefox o WebKitGTK), la actividad ofrece **práctica de repetición con autoevaluación** en vez de un error.
+La pronunciación usa **Vosk Small** en local: la transcripción ocurre en el dispositivo, sin red, sin API externa y sin enviar audio a ningún servicio. Cada instalador de los releases incluye su propio motor, librería y modelos (español, inglés y portugués). Si no hay motor local, se usa la API de voz del navegador (`SpeechRecognition`, disponible en Chrome, Edge y WebView2). En plataformas sin reconocimiento (p. ej. Firefox o WebKitGTK), la actividad ofrece **práctica de repetición con autoevaluación** en vez de un error.
 
-Para incluir Vosk en el instalador:
+Para compilar Vosk en tu equipo (en los releases lo hace el CI automáticamente):
 
 1. Descarga la librería nativa desde [los releases de Vosk](https://github.com/alphacep/vosk-api/releases): `vosk-linux-x86_64-0.3.45.zip` o `vosk-win64-0.3.45.zip`, y en macOS el `libvosk.dylib` del wheel `vosk-0.3.42-py3-none-macosx_10_6_universal2.whl`. Copia `libvosk.so` / `libvosk.dylib` / `libvosk.dll` (en Windows también los DLL que acompañan) a `src-tauri/resources/binaries/`.
 2. Compila el sidecar con `KINKEL_VOSK_LIB_DIR` apuntando a esa carpeta:

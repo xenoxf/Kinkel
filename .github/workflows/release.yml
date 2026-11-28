@@ -74,6 +74,66 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      - name: Prepara Vosk Small (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/vosk-lib" src-tauri/resources/binaries
+          curl -fsSL -o /tmp/vosk.zip \
+            https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-linux-x86_64-0.3.45.zip
+          unzip -q -j /tmp/vosk.zip '*/libvosk.so' -d "$GITHUB_WORKSPACE/vosk-lib"
+          for model in vosk-model-small-es-0.42 vosk-model-small-en-us-0.15 vosk-model-small-pt-0.3; do
+            curl -fsSL -o "/tmp/$model.zip" "https://alphacephei.com/vosk/models/$model.zip"
+            unzip -q -o "/tmp/$model.zip" -d src-tauri/resources/models
+          done
+          KINKEL_VOSK_LIB_DIR="$GITHUB_WORKSPACE/vosk-lib" \
+            cargo build --release --manifest-path src-tauri/binaries/vosk-sidecar/Cargo.toml
+          cp src-tauri/binaries/vosk-sidecar/target/release/kinkel-vosk src-tauri/resources/binaries/
+          cp "$GITHUB_WORKSPACE/vosk-lib/libvosk.so" src-tauri/resources/binaries/
+
+      - name: Prepara Vosk Small (macOS)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/vosk-lib" src-tauri/resources/binaries
+          curl -fsSL -o /tmp/vosk.whl \
+            https://github.com/alphacep/vosk-api/releases/download/v0.3.42/vosk-0.3.42-py3-none-macosx_10_6_universal2.whl
+          unzip -p /tmp/vosk.whl vosk/libvosk.dyld > "$GITHUB_WORKSPACE/vosk-lib/libvosk.dylib"
+          for model in vosk-model-small-es-0.42 vosk-model-small-en-us-0.15 vosk-model-small-pt-0.3; do
+            curl -fsSL -o "/tmp/$model.zip" "https://alphacephei.com/vosk/models/$model.zip"
+            unzip -q -o "/tmp/$model.zip" -d src-tauri/resources/models
+          done
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            KINKEL_VOSK_LIB_DIR="$GITHUB_WORKSPACE/vosk-lib" \
+              cargo build --release --target "$target" \
+                --manifest-path src-tauri/binaries/vosk-sidecar/Cargo.toml
+          done
+          lipo -create \
+            src-tauri/binaries/vosk-sidecar/target/aarch64-apple-darwin/release/kinkel-vosk \
+            src-tauri/binaries/vosk-sidecar/target/x86_64-apple-darwin/release/kinkel-vosk \
+            -output src-tauri/resources/binaries/kinkel-vosk
+          cp "$GITHUB_WORKSPACE/vosk-lib/libvosk.dylib" src-tauri/resources/binaries/
+
+      - name: Prepara Vosk Small (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\vosk-lib", "src-tauri\resources\binaries", "src-tauri\resources\models" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-win64-0.3.45.zip" -OutFile vosk.zip
+          Expand-Archive -Path vosk.zip -DestinationPath vosk-tmp -Force
+          Copy-Item "vosk-tmp\vosk-win64-0.3.45\*" -Destination "$env:GITHUB_WORKSPACE\vosk-lib"
+          foreach ($model in @("vosk-model-small-es-0.42", "vosk-model-small-en-us-0.15", "vosk-model-small-pt-0.3")) {
+            Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/$model.zip" -OutFile "$model.zip"
+            Expand-Archive -Path "$model.zip" -DestinationPath "src-tauri\resources\models" -Force
+          }
+          $env:KINKEL_VOSK_LIB_DIR = "$env:GITHUB_WORKSPACE\vosk-lib"
+          cargo build --release --manifest-path src-tauri/binaries/vosk-sidecar/Cargo.toml
+          Copy-Item "src-tauri\binaries\vosk-sidecar\target\release\kinkel-vosk.exe" -Destination "src-tauri\resources\binaries"
+          Copy-Item "$env:GITHUB_WORKSPACE\vosk-lib\*.dll" -Destination "src-tauri\resources\binaries"
+
       - name: Build and publish release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -90,7 +150,9 @@ jobs:
             escritorio.
 
             Incluye interfaz y textos en español, inglés y portugués, teclados
-            LATAM/US/ABNT2 y botones para escuchar textos e instrucciones.
+            LATAM/US/ABNT2 y botones para escuchar textos e instrucciones. El
+            reconocimiento de voz de la pronunciación usa Vosk Small en local:
+            el audio no sale del equipo.
 
             ### Descargas
 

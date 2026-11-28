@@ -1,11 +1,11 @@
 [package]
-name = "kinkel-whisper"
+name = "kinkel-vosk"
 version = "0.1.0"
 edition = "2021"
-description = "Motor local de transcripción para Kinkel (sin red)"
+description = "Motor local de transcripción para Kinkel con Vosk (sin red)"
 
 [dependencies]
-whisper-rs = "0.14"
+vosk = "0.3"
 hound = "3"
 
 [profile.release]

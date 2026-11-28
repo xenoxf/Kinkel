@@ -1,15 +1,18 @@
 /**
- * Reconocimiento de voz con dos backends probados:
+ * Reconocimiento de voz con dos backends:
  *
- * 1. Web Speech API (SpeechRecognition): funciona en Chrome, Edge y WebView2
- *    sin ningún asset adicional. Es la vía por defecto.
- * 2. Sidecar local de Whisper: se usa solo si el instalador incluye el
- *    binario y el modelo; permite funcionar sin red.
+ * 1. Vosk local: motor y modelo en el dispositivo (sidecar de Tauri), sin red.
+ *    Es el preferido cuando el instalador incluye el binario y los modelos.
+ * 2. Web Speech API (SpeechRecognition): respaldo en Chrome, Edge y WebView2
+ *    cuando no hay motor local; no necesita assets.
  *
  * Si no hay ninguno de los dos, la actividad ofrece autoevaluación guiada
  * en lugar de mostrar un error.
  */
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { log, warn } from "../debug/log";
+
+const SCOPE = "audio.recognition";
 
 export interface SpeechStatus {
   available: boolean;
@@ -51,23 +54,28 @@ let localChecked = false;
 let localAvailable = false;
 
 export async function speechStatus(): Promise<SpeechStatus> {
-  if (webConstructor()) {
-    return { available: true, backend: "web", reason: "" };
-  }
   if (isTauri()) {
     if (!localChecked) {
       try {
         const status = await invoke<{ available: boolean }>("speech_status");
         localAvailable = status.available;
-      } catch {
+        log(SCOPE, "vosk-status", status);
+      } catch (error) {
         localAvailable = false;
+        warn(SCOPE, "vosk-status-failed", error as Error);
       }
       localChecked = true;
     }
     if (localAvailable) {
+      log(SCOPE, "status", { available: true, backend: "local" });
       return { available: true, backend: "local", reason: "" };
     }
   }
+  if (webConstructor()) {
+    log(SCOPE, "status", { available: true, backend: "web" });
+    return { available: true, backend: "web", reason: "" };
+  }
+  log(SCOPE, "status", { available: false, backend: "none" });
   return {
     available: false,
     backend: "none",
@@ -88,41 +96,62 @@ function listenWeb(lang: string, seconds: number): Promise<string> {
     recognition.maxAlternatives = 1;
 
     let finished = false;
-    const timer = window.setTimeout(() => {
+    const done = (outcome: string, error?: Error) => {
       if (finished) return;
       finished = true;
-      recognition.stop();
-      reject(new Error("Tiempo de espera agotado"));
+      window.clearTimeout(timer);
+      if (error) {
+        log(SCOPE, "listen-failed", { outcome, lang: recognition.lang, error: error.message });
+        reject(error);
+      } else {
+        log(SCOPE, "listen-done", { outcome, lang: recognition.lang });
+        resolve(outcome);
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      log(SCOPE, "listen-timeout", { seconds, lang: recognition.lang });
+      try {
+        recognition.stop();
+      } catch (error) {
+        warn(SCOPE, "stop-after-timeout-failed", error as Error);
+      }
+      done("", new Error("Tiempo de espera agotado"));
     }, (seconds + 2) * 1000);
 
     recognition.onresult = (event) => {
-      if (finished) return;
-      finished = true;
-      window.clearTimeout(timer);
-      const transcript = event.results[0]?.[0]?.transcript ?? "";
-      resolve(transcript.trim());
+      const transcript = (event.results[0]?.[0]?.transcript ?? "").trim();
+      log(SCOPE, "listen-result", { transcript, lang: recognition.lang });
+      done(transcript);
     };
     recognition.onerror = (event) => {
-      if (finished) return;
-      finished = true;
-      window.clearTimeout(timer);
-      reject(new Error(event.error || "No se pudo escuchar"));
+      const code = event.error || "desconocido";
+      // "no-speech" y "aborted" son esperados cuando nadie habla: se avisa
+      // pero se resuelve vacío para que la UI no se quede en "escuchando".
+      if (code === "no-speech" || code === "aborted") {
+        warn(SCOPE, "listen-empty", { error: code });
+        done("");
+        return;
+      }
+      done("", new Error(code));
     };
     recognition.onend = () => {
-      window.clearTimeout(timer);
+      log(SCOPE, "listen-end", { finished });
+      // Sin resultado y sin error: el navegador cerró la sesión solo. Sin
+      // esto la promesa nunca se resolvería y la UI quedaría colgada.
+      done("");
     };
 
     try {
+      log(SCOPE, "listen-start", { lang: recognition.lang, seconds });
       recognition.start();
     } catch (error) {
-      finished = true;
-      window.clearTimeout(timer);
-      reject(error instanceof Error ? error : new Error(String(error)));
+      done("", error instanceof Error ? error : new Error(String(error)));
     }
   });
 }
 
-/** Capture mono PCM at 16 kHz from the microphone for the local sidecar. */
+/** Captura PCM mono a 16 kHz desde el micrófono para el sidecar de Vosk. */
 async function capturePcm(seconds: number): Promise<Float32Array> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("Este navegador no permite capturar micrófono.");
@@ -164,19 +193,24 @@ async function capturePcm(seconds: number): Promise<Float32Array> {
   return result;
 }
 
-/** Escucha y devuelve la transcripción con el mejor backend disponible. */
+/** Escucha y transcribe con Vosk (local) o, si no está, con Web Speech API. */
 export async function listenAndTranscribe(
   lang: string,
   seconds = 4,
 ): Promise<string> {
   const status = await speechStatus();
+  log(SCOPE, "transcribe", { lang, seconds, backend: status.backend });
   if (status.backend === "web") return listenWeb(lang, seconds);
   if (status.backend === "local") {
+    log(SCOPE, "capture-pcm", { seconds });
     const pcm = await capturePcm(seconds);
-    return invoke<string>("speech_transcribe", {
+    log(SCOPE, "pcm-captured", { samples: pcm.length });
+    const text = await invoke<string>("speech_transcribe", {
       samples: Array.from(pcm),
       lang,
     });
+    log(SCOPE, "sidecar-transcript", { text });
+    return text;
   }
   throw new Error(status.reason);
 }
