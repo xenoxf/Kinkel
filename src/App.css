@@ -1267,17 +1267,18 @@ html[data-mode="typing"] .icon-btn--picker {
   color: #1e3a8a;
 }
 
-/* --- Pizarra: hoja blanca limpia, ajustada al texto --- */
+/* --- Pizarra: hoja blanca limpia, con altura estable entre idiomas.
+      Los textos en español son párrafos largos, pero en inglés y portugués
+      son una sola frase: con `height: auto` la pizarra se encogía. --- */
 html[data-mode="typing"] .stage-holder {
   width: min(100%, 800px);
-  height: auto;
-  max-height: min(27vh, 230px);
+  height: clamp(138px, 27vh, 230px);
   margin-top: 12px;
 }
 
 html[data-mode="typing"] .stage {
-  flex: 0 1 auto;
-  max-height: min(27vh, 230px);
+  flex: 1;
+  min-height: 0;
   background: #ffffff;
   border: 1px solid #d6dde8;
   box-shadow: 0 12px 26px -22px rgba(15, 23, 42, 0.32);
