@@ -33,12 +33,17 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("arranque de Kinkel", () => {
-  it("renderiza y cambia de actividad e idioma sin errores", () => {
+  it("usa un único selector de modo con las seis actividades", () => {
     render(<App />);
     expect(screen.getByText("Kinkel")).toBeTruthy();
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(6);
+    expect(screen.queryByLabelText("Actividad")).toBeNull();
+  });
 
-    const activity = screen.getByLabelText("Actividad") as HTMLSelectElement;
-    fireEvent.change(activity, { target: { value: "dictation" } });
+  it("cambia de actividad y de idioma sin errores", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: "Dictado" }));
     expect(screen.getByText("Escucha y escribe")).toBeTruthy();
 
     const preset = screen.getByLabelText("Idioma y teclado") as HTMLSelectElement;
@@ -46,16 +51,15 @@ describe("arranque de Kinkel", () => {
     expect(screen.getByText("Listen and write")).toBeTruthy();
   });
 
-  it("abre las cuatro actividades nuevas", () => {
+  it("abre pronunciación, cuentos, juego y mecanografía", () => {
     render(<App />);
-    const activity = screen.getByLabelText("Actividad") as HTMLSelectElement;
-    for (const [value, title] of [
-      ["pronunciation", "Pronunciación"],
-      ["story", "Cuentos del pingüino"],
-      ["guess", "Adivina la tecla"],
-      ["typing", "Texto para escribir"],
+    for (const [name, title] of [
+      ["Pronunciación", "Pronunciación"],
+      ["Cuentos", "Cuentos del pingüino"],
+      ["Adivina la tecla", "Adivina la tecla"],
+      ["Mecanografía", "Texto para escribir"],
     ]) {
-      fireEvent.change(activity, { target: { value } });
+      fireEvent.click(screen.getByRole("tab", { name }));
       expect(
         screen.queryAllByText(title).length + screen.queryAllByLabelText(title).length,
       ).toBeGreaterThan(0);

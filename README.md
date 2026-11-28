@@ -39,9 +39,10 @@ El modo activo se persiste (`kinkel:mode-v1`) y también en `<html data-mode>` p
 - **Textos por idioma**: 20 en español y 15 A1 en inglés y portugués; al cambiar de idioma se reinicia la lección con el primer texto del paquete.
 - **Voz sintetizada sin red** (Web Speech API): botón “Escuchar el texto” en Mecanografía e “Escuchar instrucciones” en Niños (pensado para niños que aún no leen). El botón de silencio afecta también a la voz.
 - **Progreso v2** (`kinkel:progress-v2`): perfiles, dominio por habilidad, repetición espaciada (Leitner), racha y migración automática desde `kinkel:typing-v1`.
-- **Cuatro actividades nuevas** seleccionables en el header: **Dictado** (escuchar → escribir, con repaso espaciado visible y mapa de calor de errores), **Pronunciación** (hablar → transcribir localmente → feedback por palabra), **Cuentos del pingüino** (episodios que avanzan al escribir la palabra resaltada) y **Adivina la tecla**.
+- **Cuatro actividades nuevas** en el **único selector de modo** del header: **Dictado** (escuchar → escribir, con repaso espaciado visible y mapa de calor de errores), **Pronunciación** (hablar → transcribir localmente → feedback por palabra), **Cuentos del pingüino** (episodios que avanzan al escribir la palabra resaltada) y **Adivina la tecla**.
 - **Currículo de 4 niveles** en Mecanografía: se desbloquea el siguiente al dominar el anterior (3 aciertos seguidos con ≥95 % de precisión). El estado vive en el progreso v2.
-- Tests con Vitest: `pnpm test` (25 pruebas, incluido un arranque real de la app con jsdom).
+- **Voz simple**: `speechSynthesis` con la voz por defecto del sistema (`es-ES`, `en-US`, `pt-BR`), sin perfiles de voz ni lógica de karaoke.
+- Tests con Vitest: `pnpm test` (30 pruebas: arranque de la app con jsdom, selector único y comprobación real de que `speak()` recibe el texto y el idioma).
 
 ### Reconocimiento de voz
 

@@ -34,7 +34,9 @@ import {
   EyeIcon,
   EyeOffIcon,
   KeyboardIcon,
+  MicIcon,
   PenguinIcon,
+  TargetIcon,
 } from "./components/Icons";
 import { loadMode, saveMode, MODES } from "./modes/registry";
 import type { ModeId } from "./modes/types";
@@ -516,19 +518,11 @@ export default function App() {
   })();
 
   const readText = () => {
-    speech.speak({
-      text: typingText.contenido,
-      lang: settings.voiceLang,
-      rate: 0.92,
-    });
+    speech.speak(typingText.contenido, settings.voiceLang, 0.92);
   };
 
   const readInstructions = () => {
-    speech.speak({
-      text: t("kids.instructions"),
-      lang: settings.uiLang,
-      rate: 0.95,
-    });
+    speech.speak(t("kids.instructions"), settings.uiLang, 0.95);
   };
 
   useEffect(() => {
@@ -538,7 +532,7 @@ export default function App() {
   }, [mode, textId]);
 
   const playText = (text: string, lang = settings.contentLang) => {
-    speech.speak({ text, lang, rate: 0.85 });
+    speech.speak(text, lang, 0.85);
   };
 
   const checkDictation = () => {
@@ -1339,42 +1333,37 @@ export default function App() {
           </div>
         </div>
         <div className="mode-switch" role="tablist" aria-label={t("mode.switch")}>
-          {MODES.filter((entry) => entry.id === "kids" || entry.id === "typing").map((entry) => {
+          {MODES.map((entry) => {
             const active = mode === entry.id;
+            const label = t(entry.labelKey);
+            const icon =
+              entry.id === "kids" ? <PenguinIcon size={18} /> :
+              entry.id === "typing" ? <KeyboardIcon size={18} /> :
+              entry.id === "dictation" ? <SpeakerIcon size={18} /> :
+              entry.id === "pronunciation" ? <MicIcon size={18} /> :
+              entry.id === "story" ? <BookIcon size={18} /> :
+              <TargetIcon size={18} />;
             return (
               <button
                 key={entry.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-label={label}
+                title={label}
                 className={active ? "mode-btn mode-btn--active" : "mode-btn"}
                 onClick={(event) => {
                   switchMode(entry.id);
                   event.currentTarget.blur();
                 }}
               >
-                {entry.id === "kids" ? <PenguinIcon size={18} /> : <KeyboardIcon size={18} />}
-                <span>{t(entry.labelKey)}</span>
+                {icon}
+                <span>{label}</span>
               </button>
             );
           })}
         </div>
         <div className="topbar-actions">
-          <label className="activity-select">
-            <span className="sr-only">{t("activity.select")}</span>
-            <select
-              value={mode}
-              onChange={(event) => switchMode(event.target.value as ModeId)}
-              title={t("activity.select")}
-              aria-label={t("activity.select")}
-            >
-              {MODES.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {t(entry.labelKey)}
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="preset-select">
             <span className="sr-only">{t("settings.preset")}</span>
             <select
