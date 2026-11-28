@@ -31,20 +31,6 @@ export const MODES: readonly ModeDef[] = [
     labelKey: "mode.pronunciation",
     taglineKey: "tagline.pronunciation",
   },
-  {
-    id: "story",
-    label: "Cuentos",
-    tagline: "Ayuda al pingüino a escribir su historia",
-    labelKey: "mode.story",
-    taglineKey: "tagline.story",
-  },
-  {
-    id: "guess",
-    label: "Adivina la tecla",
-    tagline: "Encuentra la tecla correcta",
-    labelKey: "mode.guess",
-    taglineKey: "tagline.guess",
-  },
 ];
 
 export const DEFAULT_MODE: ModeId = "kids";

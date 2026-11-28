@@ -136,43 +136,6 @@ body {
   border: 0;
 }
 
-/* El selector de idioma es un botón de icono: el texto de la opción
-   seleccionada solo se ve al abrir el desplegable. */
-.preset-select {
-  position: relative;
-}
-
-.preset-select select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  appearance: none;
-  background: transparent;
-  color: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-
-.preset-select option {
-  color: #0f2836;
-  background: #ffffff;
-}
-
-.preset-select .lucide-languages {
-  position: absolute;
-  color: inherit;
-  pointer-events: none;
-}
-
-.preset-select select:focus-visible {
-  outline: 3px solid #f59e0b;
-  outline-offset: 2px;
-  border-radius: inherit;
-}
-
 .icon-btn {
   width: 46px;
   height: 46px;
@@ -250,7 +213,7 @@ body {
   outline-offset: 2px;
 }
 
-html[data-mode="typing"] .stage-read-btn {
+html[data-mode]:not([data-mode="kids"]) .stage-read-btn {
   color: #0f2c4d;
   border-color: rgba(15, 44, 77, 0.14);
 }
@@ -1241,48 +1204,48 @@ html[data-mode="typing"] .stage-read-btn {
   .mode-switch { gap: 2px; }
 }
 
-/* ---------- Tema "estudio" (data-mode="typing") ---------- */
+/* ---------- Tema "estudio": todos los modos menos "Niños 5–7" ---------- */
 
-html[data-mode="typing"] body {
+html[data-mode]:not([data-mode="kids"]) body {
   background: #e9edf3;
 }
 
-html[data-mode="typing"] .app::before {
+html[data-mode]:not([data-mode="kids"]) .app::before {
   display: none;
 }
 
-html[data-mode="typing"] .brand-name { color: #0f172a; }
-html[data-mode="typing"] .brand-tag { color: #475569; }
-html[data-mode="typing"] .brand-icon {
+html[data-mode]:not([data-mode="kids"]) .brand-name { color: #0f172a; }
+html[data-mode]:not([data-mode="kids"]) .brand-tag { color: #475569; }
+html[data-mode]:not([data-mode="kids"]) .brand-icon {
   filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.18));
 }
 
-html[data-mode="typing"] .topbar-actions .icon-btn {
+html[data-mode]:not([data-mode="kids"]) .topbar-actions .icon-btn {
   background: #ffffff;
   border-color: #d6dde8;
   color: #334155;
   box-shadow: 0 6px 16px -14px rgba(15, 23, 42, 0.45);
 }
 
-html[data-mode="typing"] .topbar-actions .icon-btn:hover {
+html[data-mode]:not([data-mode="kids"]) .topbar-actions .icon-btn:hover {
   background: #f8fafc;
   transform: none;
 }
 
-html[data-mode="typing"] .icon-btn--picker {
+html[data-mode]:not([data-mode="kids"]) .icon-btn--picker {
   color: #1e3a8a;
 }
 
-/* --- Pizarra: hoja blanca limpia, con altura estable entre idiomas.
-      Los textos en español son párrafos largos, pero en inglés y portugués
-      son una sola frase: con `height: auto` la pizarra se encogía. --- */
-html[data-mode="typing"] .stage-holder {
+/* --- Pizarra: hoja blanca limpia, sin margen de cuaderno ni desvanecido,
+      con altura estable entre idiomas. Todos los modos no infantiles
+      comparten la misma altura. --- */
+html[data-mode]:not([data-mode="kids"]) .stage-holder {
   width: min(100%, 800px);
   height: clamp(138px, 27vh, 230px);
   margin-top: 12px;
 }
 
-html[data-mode="typing"] .stage {
+html[data-mode]:not([data-mode="kids"]) .stage {
   flex: 1;
   min-height: 0;
   background: #ffffff;
@@ -1290,16 +1253,18 @@ html[data-mode="typing"] .stage {
   box-shadow: 0 12px 26px -22px rgba(15, 23, 42, 0.32);
 }
 
-html[data-mode="typing"] .stage::before {
+html[data-mode]:not([data-mode="kids"]) .stage::before {
   display: none;
 }
 
-html[data-mode="typing"] .stage::after {
+html[data-mode]:not([data-mode="kids"]) .stage::after {
   display: none;
 }
 
-/* --- Teclado: cada tecla se pinta entera con el color de su dedo --- */
-html[data-mode="typing"] .keyboard-wrap {
+/* --- Teclado: cada tecla se pinta entera con el color de su dedo.
+       Se aplica a todos los modos excepto "Niños 5–7", que conserva su
+       teclado tipo pizarra celeste. --- */
+html[data-mode]:not([data-mode="kids"]) .keyboard-wrap {
   position: relative;
   background: #ffffff;
   border: 1px solid #d6dde8;
@@ -1309,7 +1274,7 @@ html[data-mode="typing"] .keyboard-wrap {
   backdrop-filter: none;
 }
 
-html[data-mode="typing"] .key {
+html[data-mode]:not([data-mode="kids"]) .key {
   background: var(--key-bg);
   border: 1px solid rgba(255, 255, 255, 0.62);
   color: #22304b;
@@ -1320,24 +1285,24 @@ html[data-mode="typing"] .key {
 }
 
 /* Color de dedo aplicado a TODA la tecla: fondo, no solo el canto. */
-html[data-mode="typing"] .key--pinky-l { --key-bg: #f997a9; --key-edge: #f43f5e; }
-html[data-mode="typing"] .key--ring-l { --key-bg: #fcb27f; --key-edge: #f97316; }
-html[data-mode="typing"] .key--middle-l { --key-bg: #f3d577; --key-edge: #eab308; }
-html[data-mode="typing"] .key--index-l { --key-bg: #85dfa6; --key-edge: #22c55e; }
-html[data-mode="typing"] .key--index-r { --key-bg: #7ac4be; --key-edge: #0d9488; }
-html[data-mode="typing"] .key--middle-r { --key-bg: #93bafa; --key-edge: #3b82f6; }
-html[data-mode="typing"] .key--ring-r { --key-bg: #bfa5fa; --key-edge: #8b5cf6; }
-html[data-mode="typing"] .key--pinky-r { --key-bg: #f49ac7; --key-edge: #ec4899; }
-html[data-mode="typing"] .key--thumb { --key-bg: #ece3cc; --key-edge: #cfc4a9; }
-html[data-mode="typing"] .key--mod { --key-bg: #e5eaf2; --key-edge: #aab6c6; }
+html[data-mode]:not([data-mode="kids"]) .key--pinky-l { --key-bg: #f997a9; --key-edge: #f43f5e; }
+html[data-mode]:not([data-mode="kids"]) .key--ring-l { --key-bg: #fcb27f; --key-edge: #f97316; }
+html[data-mode]:not([data-mode="kids"]) .key--middle-l { --key-bg: #f3d577; --key-edge: #eab308; }
+html[data-mode]:not([data-mode="kids"]) .key--index-l { --key-bg: #85dfa6; --key-edge: #22c55e; }
+html[data-mode]:not([data-mode="kids"]) .key--index-r { --key-bg: #7ac4be; --key-edge: #0d9488; }
+html[data-mode]:not([data-mode="kids"]) .key--middle-r { --key-bg: #93bafa; --key-edge: #3b82f6; }
+html[data-mode]:not([data-mode="kids"]) .key--ring-r { --key-bg: #bfa5fa; --key-edge: #8b5cf6; }
+html[data-mode]:not([data-mode="kids"]) .key--pinky-r { --key-bg: #f49ac7; --key-edge: #ec4899; }
+html[data-mode]:not([data-mode="kids"]) .key--thumb { --key-bg: #ece3cc; --key-edge: #cfc4a9; }
+html[data-mode]:not([data-mode="kids"]) .key--mod { --key-bg: #e5eaf2; --key-edge: #aab6c6; }
 
-html[data-mode="typing"] .key--util .key-label,
-html[data-mode="typing"] .key-sub { color: #334155; }
+html[data-mode]:not([data-mode="kids"]) .key--util .key-label,
+html[data-mode]:not([data-mode="kids"]) .key-sub { color: #334155; }
 
-html[data-mode="typing"] .key--space .key-label { color: #475569; }
-html[data-mode="typing"] .key-bump { background: rgba(15, 23, 42, 0.28); }
+html[data-mode]:not([data-mode="kids"]) .key--space .key-label { color: #475569; }
+html[data-mode]:not([data-mode="kids"]) .key-bump { background: rgba(15, 23, 42, 0.28); }
 
-html[data-mode="typing"] .key--pressed {
+html[data-mode]:not([data-mode="kids"]) .key--pressed {
   filter: brightness(0.94);
   box-shadow:
     0 1px 0 var(--key-edge),
@@ -1367,12 +1332,12 @@ html[data-mode="typing"] .key--pressed {
   }
 }
 
-html[data-mode="typing"] .key--next {
+html[data-mode]:not([data-mode="kids"]) .key--next {
   z-index: 2;
   animation: keyNextBreathe 1.9s ease-in-out infinite;
 }
 
-html[data-mode="typing"] .key--next.key--pressed {
+html[data-mode]:not([data-mode="kids"]) .key--next.key--pressed {
   animation: none;
 }
 
@@ -1573,7 +1538,8 @@ html[data-mode="typing"] .key--next.key--pressed {
   top: calc(100% + 10px);
   right: 0;
   z-index: 90;
-  width: min(84vw, 314px);
+  width: max-content;
+  max-width: min(84vw, 460px);
   padding: 6px;
   background: #ffffff;
   border: 1px solid #d6dde8;
@@ -1593,7 +1559,7 @@ html[data-mode="typing"] .key--next.key--pressed {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: min(60vh, 480px);
+  max-height: min(38vh, 240px);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
@@ -1616,8 +1582,8 @@ html[data-mode="typing"] .key--next.key--pressed {
   justify-content: space-between;
   gap: 10px;
   width: 100%;
-  height: 34px;
-  padding: 0 10px;
+  min-height: 30px;
+  padding: 4px 10px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -1646,8 +1612,6 @@ html[data-mode="typing"] .key--next.key--pressed {
 }
 
 .text-menu-item-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1855,13 +1819,11 @@ html[data-mode="typing"] .key--next.key--pressed {
   .brand-name { display: none; }
 
   .topbar-actions { gap: 6px; }
-
-  .preset-select select { font-size: 14px; }
 }
 
 /* Sin animación, el aro dorado de la próxima tecla queda fijo y visible. */
 @media (prefers-reduced-motion: reduce) {
-  html[data-mode="typing"] .key--next {
+  html[data-mode]:not([data-mode="kids"]) .key--next {
     animation: none;
     box-shadow:
       0 3px 0 var(--key-edge),
@@ -1872,155 +1834,167 @@ html[data-mode="typing"] .key--next.key--pressed {
   }
 }
 
-/* ---------- Actividades: dictado, pronunciación, cuentos y juego ---------- */
+/* ---------- Actividades: dictado y pronunciación ---------- */
 
-html[data-mode="dictation"] .stage-holder,
-html[data-mode="pronunciation"] .stage-holder,
-html[data-mode="story"] .stage-holder,
-html[data-mode="guess"] .stage-holder {
-  height: clamp(210px, 28vh, 300px);
+/* En las pizarras de actividad no se desvanece la última línea: es donde
+   están el campo de respuesta y el botón principal. */
+html[data-mode="dictation"] .stage::after,
+html[data-mode="pronunciation"] .stage::after {
+  display: none;
 }
 
-.activity-stage .activity-body {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 18px 12px 58px;
-  overflow: auto;
+/* Pizarra de actividad: una sola columna, mismo aire que Mecanografía.
+   El contenido va centrado y las acciones se agrupan en una fila abajo. */
+.activity-stage {
+  display: flex;
+  flex-direction: column;
 }
 
 .activity-title {
-  margin: 0 0 6px;
-  font-size: clamp(14px, 2vh, 19px);
-  color: #06364d;
+  position: absolute;
+  top: 10px;
+  left: 26px;
+  margin: 0;
+  font-size: clamp(12px, 1.6vh, 14px);
+  font-weight: 600;
+  color: #64748b;
 }
 
-.activity-meta {
-  margin: 4px 0;
-  font-size: clamp(11px, 1.5vh, 13px);
-  color: #4a7186;
+.activity-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 10px;
+  padding: 30px 26px 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  text-align: center;
+}
+
+.activity-main {
+  width: 100%;
+  font-size: clamp(24px, 4vh, 36px);
+  font-weight: 700;
+  line-height: 1.35;
+  color: #1f2a44;
+  overflow-wrap: anywhere;
+}
+
+.activity-text {
+  width: 100%;
+  font-size: clamp(15px, 2.4vh, 21px);
+  line-height: 1.5;
+  color: #1f2a44;
+  overflow-wrap: anywhere;
+}
+
+.activity-caret {
+  color: #94a3b8;
+  animation: caretBlink 1.05s steps(1, end) infinite;
+}
+
+.stage-feedback {
+  font-size: clamp(13px, 1.8vh, 16px);
+  font-weight: 700;
+}
+
+.stage-feedback--correct { color: #0f9d58; }
+.stage-feedback--wrong { color: #c0392b; }
+
+.activity-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px 12px;
+}
+
+.activity-level {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.dictation-level-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.dictation-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.dictation-level-btn {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d6dde8;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #475569;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.dictation-level-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.dictation-level-btn--active,
+.dictation-level-btn--active:hover {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+}
+
+.dictation-level-btn:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 1px;
 }
 
 .activity-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  margin: 8px 0;
 }
+
+.activity-body .activity-actions { justify-content: center; }
 
 .btn--small {
   padding: 5px 10px;
   font-size: 12px;
 }
 
-.activity-feedback {
-  margin: 6px 0;
-  font-size: clamp(12px, 1.7vh, 15px);
-  font-weight: 700;
-}
-
-.activity-feedback--correct { color: #0f9d58; }
-.activity-feedback--wrong { color: #c0392b; }
-
-.activity-review {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: clamp(11px, 1.5vh, 13px);
-  color: #2b5f79;
-}
-
-.dictation-hint {
-  margin: 4px 0;
-  font-size: clamp(11px, 1.5vh, 13px);
-  color: #4a7186;
-}
-
-.dictation-actions { margin: 4px 0; }
-
-.dictation-draft {
-  min-height: 38px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: #fff;
-  border: 2px dashed rgba(7, 89, 133, 0.28);
-  color: #06364d;
-  font-size: clamp(18px, 3vh, 26px);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
-.dictation-caret { color: #9fc3d6; }
-
-.heatmap {
-  width: clamp(150px, 20vw, 230px);
-  padding: 10px 12px;
-  border-left: 1px solid rgba(7, 89, 133, 0.12);
-  overflow: auto;
-}
-
-.heatmap-empty {
-  margin: 0;
-  font-size: 11px;
-  color: #6c8ea1;
-}
-
-.heatmap-keys {
+.pron-words {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  justify-content: center;
+  gap: 6px;
 }
 
-.heat-key {
-  min-width: 20px;
-  padding: 2px 4px;
-  border-radius: 5px;
-  font-size: 11px;
-  text-align: center;
-  background: #f1f5f9;
-  color: #0f2c4d;
-}
-
-.heat-key--1 { background: #fef08a; }
-.heat-key--2 { background: #fdba74; }
-.heat-key--3 { background: #fb923c; }
-.heat-key--4 { background: #ef4444; color: #fff; }
-
-.pron-phrase {
-  margin: 8px 0;
-  font-size: clamp(18px, 3vh, 26px);
-  font-weight: 700;
-  color: #06364d;
-}
-
-.pron-score { margin: 8px 0 2px; font-size: 15px; }
-.pron-words { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .pron-word { padding: 3px 7px; border-radius: 7px; font-size: 14px; }
 .pron-word--correct { background: #dcfce7; color: #166534; }
 .pron-word--close { background: #fef9c3; color: #854d0e; }
 .pron-word--wrong { background: #fee2e2; color: #991b1b; }
-.pron-transcript { font-size: 12px; color: #4a7186; }
-
-.story-text {
-  margin: 10px 0;
-  font-size: clamp(15px, 2.4vh, 20px);
-  line-height: 1.6;
-  color: #06364d;
-}
-
-.story-target {
-  color: #d97706;
-  background: #fef3c7;
-  padding: 0 4px;
-  border-radius: 5px;
-}
-
-.guess-label {
-  margin: 10px 0;
-  font-size: clamp(22px, 4vh, 34px);
-  font-weight: 800;
-  color: #06364d;
-}
+.pron-transcript { font-size: 12px; color: #64748b; }
 
 .level-strip {
   position: absolute;
@@ -2049,3 +2023,39 @@ html[data-mode="guess"] .stage-holder {
 @media (max-width: 860px) {
   .heatmap { display: none; }
 }
+
+/* ---------- Pantalla de error (ErrorBoundary) ---------- */
+
+.crash {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+  background: #fff5f5;
+  color: #7f1d1d;
+  font-family: inherit;
+}
+
+.crash-title { margin: 0; font-size: clamp(18px, 3vw, 26px); }
+
+.crash-msg { margin: 0; max-width: 60ch; }
+
+.crash-stack {
+  max-width: min(90vw, 900px);
+  max-height: 40vh;
+  overflow: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 12px;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.crash-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }

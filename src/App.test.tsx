@@ -37,7 +37,7 @@ describe("arranque de Kinkel", () => {
     render(<App />);
     expect(screen.getByText("Kinkel")).toBeTruthy();
     const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(6);
+    expect(tabs).toHaveLength(4);
     expect(screen.queryByLabelText("Actividad")).toBeNull();
   });
 
@@ -46,17 +46,15 @@ describe("arranque de Kinkel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Dictado" }));
     expect(screen.getByText("Escucha y escribe")).toBeTruthy();
 
-    const preset = screen.getByLabelText("Idioma y teclado") as HTMLSelectElement;
-    fireEvent.change(preset, { target: { value: "en" } });
+    fireEvent.click(screen.getByRole("button", { name: "Idioma y teclado" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "English · US" }));
     expect(screen.getByText("Listen and write")).toBeTruthy();
   });
 
-  it("abre pronunciación, cuentos, juego y mecanografía", () => {
+  it("abre pronunciación y mecanografía", () => {
     render(<App />);
     for (const [name, title] of [
       ["Pronunciación", "Pronunciación"],
-      ["Cuentos", "Cuentos del pingüino"],
-      ["Adivina la tecla", "Adivina la tecla"],
       ["Mecanografía", "Texto para escribir"],
     ]) {
       fireEvent.click(screen.getByRole("tab", { name }));

@@ -1,12 +1,16 @@
 import { useEffect, useRef } from "react";
 import { useI18n } from "../../i18n";
-import type { TypingText } from "./content";
-import type { TypingProgress } from "./stats";
+
+interface TextMenuItem {
+  id: string;
+  titulo: string;
+}
 
 interface TextMenuProps {
-  texts: readonly TypingText[];
-  progress: TypingProgress;
+  texts: readonly TextMenuItem[];
+  stars?: Record<string, number>;
   currentId: string;
+  label?: string;
   onSelect: (id: string) => void;
   onClose: () => void;
 }
@@ -14,10 +18,17 @@ interface TextMenuProps {
 /**
  * Menú desplegable del botón "Elegir texto".
  *
- * Muestra solo los títulos (sin descripciones) y las estrellas conseguidas,
- * para elegir rápido entre los 20 textos sin abrir un modal grande.
+ * Muestra solo los títulos (sin descripciones) y, cuando hay, las estrellas
+ * conseguidas, para elegir rápido sin abrir un modal grande.
  */
-export function TextMenu({ texts, progress, currentId, onSelect, onClose }: TextMenuProps) {
+export function TextMenu({
+  texts,
+  stars,
+  currentId,
+  label,
+  onSelect,
+  onClose,
+}: TextMenuProps) {
   const { t } = useI18n();
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -40,10 +51,10 @@ export function TextMenu({ texts, progress, currentId, onSelect, onClose }: Text
   }, [onClose]);
 
   return (
-    <div className="text-menu" role="menu" aria-label={t("menu.chooseText")}>
+    <div className="text-menu" role="menu" aria-label={label ?? t("menu.chooseText")}>
       <ul className="text-menu-list" ref={listRef}>
         {texts.map((text) => {
-          const stars = progress.lessons[text.id]?.stars ?? 0;
+          const earned = stars?.[text.id] ?? 0;
           const active = text.id === currentId;
           return (
             <li key={text.id} role="none">
@@ -55,12 +66,12 @@ export function TextMenu({ texts, progress, currentId, onSelect, onClose }: Text
                 onClick={() => onSelect(text.id)}
               >
                 <span className="text-menu-item-title">{text.titulo}</span>
-                {stars > 0 ? (
+                {earned > 0 ? (
                   <span
                     className="text-menu-stars"
-                    aria-label={t("menu.stars", { n: stars })}
+                    aria-label={t("menu.stars", { n: earned })}
                   >
-                    {"★".repeat(stars)}
+                    {"★".repeat(earned)}
                   </span>
                 ) : null}
               </button>

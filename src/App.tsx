@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import * as sounds from "./audio/sounds";
 import * as speech from "./audio/speech";
 import { listenAndTranscribe, speechStatus } from "./audio/recognition";
+import { log, logError, warn } from "./debug/log";
 import { DownloadModal } from "./components/DownloadModal";
 import { Key } from "./components/Key";
 import { Keyboard } from "./components/Keyboard";
@@ -37,19 +38,15 @@ import {
   KeyboardIcon,
   MicIcon,
   PenguinIcon,
-  TargetIcon,
 } from "./components/Icons";
 import { loadMode, saveMode, MODES } from "./modes/registry";
 import type { ModeId } from "./modes/types";
 import { Hands } from "./modes/typing/Hands";
 import { DictationStage } from "./modes/dictation/DictationStage";
 import { PronunciationStage } from "./modes/pronunciation/PronunciationStage";
-import { StoryStage } from "./modes/story/StoryStage";
-import { GuessStage } from "./modes/guess/GuessStage";
 import {
-  dictationItems,
-  guessTargets,
-  storiesForLang,
+  DICTATION_LEVEL_COUNT,
+  dictationLevels,
 } from "./modes/activities/content";
 import { scorePronunciation, type WordScore } from "./modes/pronunciation/score";
 import { levelForText, unlockedLevel } from "./modes/curriculum";
@@ -252,8 +249,11 @@ function loadLines(): BoardCell[][] {
           (line) => Array.isArray(line) && line.every(isBoardCell),
         )
       ) {
-        return (parsed as BoardCell[][]).slice(-80);
+        const lines = (parsed as BoardCell[][]).slice(-80);
+        log("app.board", "loaded", { source: STORAGE_TEXT, lines: lines.length });
+        return lines;
       }
+      warn("app.board", "corrupt-main-storage", { raw: raw.slice(0, 120) });
     }
 
     // Migración desde la versión que guardaba solo texto.
@@ -265,14 +265,18 @@ function loadLines(): BoardCell[][] {
         parsed.length > 0 &&
         parsed.every((line) => typeof line === "string")
       ) {
-        return (parsed as string[])
+        const lines = (parsed as string[])
           .map((line) => Array.from(line).map(cellFromText))
           .slice(-80);
+        log("app.board", "migrated-legacy", { lines: lines.length });
+        return lines;
       }
+      warn("app.board", "corrupt-legacy-storage", { raw: legacyRaw.slice(0, 120) });
     }
-  } catch {
-    /* datos corruptos: se empieza de cero */
+  } catch (error) {
+    warn("app.board", "load-failed", error as Error);
   }
+  log("app.board", "empty");
   return [[]];
 }
 
@@ -370,6 +374,7 @@ export default function App() {
       : textsForLang(lang)[0].id;
   });
   const [textPickerOpen, setTextPickerOpen] = useState(false);
+  const [presetPickerOpen, setPresetPickerOpen] = useState(false);
   const [handsHidden, setHandsHidden] = useState(loadHandsHidden);
   const [typingSession, setTypingSession] =
     useState<TypingSession>(freshTypingSession);
@@ -378,6 +383,7 @@ export default function App() {
   const typingSessionRef = useRef(typingSession);
 
   // Dictado
+  const [dictationLevel, setDictationLevel] = useState(1);
   const [dictationIndex, setDictationIndex] = useState(0);
   const [draft, setDraft] = useState("");
   const [dictStatus, setDictStatus] = useState<"correct" | "wrong" | null>(null);
@@ -390,15 +396,6 @@ export default function App() {
   const [pronScore, setPronScore] = useState<number | null>(null);
   const [pronWords, setPronWords] = useState<WordScore[]>([]);
   const [speechAvailable, setSpeechAvailable] = useState(false);
-  // Cuentos y juego de teclas
-  const [storyIndex, setStoryIndex] = useState(0);
-  const [storyTyped, setStoryTyped] = useState("");
-  const [storyStatus, setStoryStatus] = useState<"correct" | "wrong" | "done" | null>(null);
-  const [guessIndex, setGuessIndex] = useState(0);
-  const [guessScore, setGuessScore] = useState(0);
-  const [guessStreak, setGuessStreak] = useState(0);
-  const [guessStatus, setGuessStatus] = useState<"idle" | "correct" | "wrong">("idle");
-
   const [maxLineUnits, setMaxLineUnits] = useState(() =>
     Math.max(10, Math.floor((window.innerWidth - 320) / CELL_W)),
   );
@@ -413,20 +410,24 @@ export default function App() {
   // El modo vive también en <html> para que el fondo de la página siga el tema.
   useEffect(() => {
     document.documentElement.dataset.mode = mode;
+    log("app.mode", "applied", { mode });
     return () => {
       delete document.documentElement.dataset.mode;
     };
   }, [mode]);
 
   useEffect(() => {
+    log("app.settings", "save", settings);
     saveSettings(settings);
   }, [settings]);
 
   useEffect(() => {
     document.documentElement.lang = settings.uiLang;
+    log("app.i18n", "ui-lang", { uiLang: settings.uiLang });
   }, [settings.uiLang]);
 
   const changePreset = (id: Preset["id"]) => {
+    log("app.settings", "change-preset", { id });
     setSettings((prev) => applyPreset(prev, id));
     updatePendingAccent(null);
   };
@@ -447,16 +448,13 @@ export default function App() {
     [typingText],
   );
 
-  const dictationList = useMemo(
-    () => dictationItems(settings.contentLang),
+  const dictationByLevel = useMemo(
+    () => dictationLevels(settings.contentLang),
     [settings.contentLang],
   );
+  const dictationList = dictationByLevel[dictationLevel - 1] ?? [];
   const dictationItem =
     dictationList[dictationIndex % Math.max(1, dictationList.length)] ?? null;
-  const stories = storiesForLang(settings.contentLang);
-  const episode = stories[storyIndex] ?? null;
-  const targets = useMemo(() => guessTargets(layout), [layout]);
-  const guessTarget = targets[guessIndex % Math.max(1, targets.length)];
   const srsBoxFor = (word: string) =>
     activeProfile(loadProgress()).words[
       `${settings.contentLang}:${word.toLocaleLowerCase(settings.contentLang)}`
@@ -467,7 +465,11 @@ export default function App() {
   const currentMode = MODES.find((entry) => entry.id === mode) ?? MODES[0];
 
   const switchMode = (next: ModeId) => {
-    if (next === mode) return;
+    if (next === mode) {
+      log("app.mode", "switch-ignored-same", { next });
+      return;
+    }
+    log("app.mode", "switch", { from: mode, to: next });
     setMode(next);
     saveMode(next);
     updatePendingAccent(null);
@@ -476,9 +478,16 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
-    void speechStatus().then((status) => {
-      if (alive) setSpeechAvailable(status.available);
-    });
+    void speechStatus().then(
+      (status) => {
+        if (!alive) return;
+        log("app.speech", "availability", status);
+        setSpeechAvailable(status.available);
+      },
+      (error: unknown) => {
+        warn("app.speech", "availability-failed", error as Error);
+      },
+    );
     return () => {
       alive = false;
     };
@@ -503,6 +512,49 @@ export default function App() {
     persistLastLesson(target);
   };
 
+  const textStars = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(typingProgress.lessons).map(([id, lesson]) => [id, lesson.stars]),
+      ),
+    [typingProgress],
+  );
+
+  /** Contenido seleccionable en cada modo. El juego de teclas no tiene textos. */
+  const textPicker = useMemo(() => {
+    if (mode === "typing" || mode === "pronunciation") {
+      return {
+        texts,
+        stars: textStars,
+        currentId: typingText.id,
+        onSelect: (id: string) => resetTyping(id),
+      };
+    }
+    if (mode === "dictation") {
+      return {
+        texts: dictationList.map((entry) => ({ id: entry.id, titulo: entry.word })),
+        stars: undefined,
+        currentId: dictationList[dictationIndex]?.id ?? "",
+        onSelect: (id: string) => {
+          const index = dictationList.findIndex((entry) => entry.id === id);
+          if (index < 0) return;
+          setDictationIndex(index);
+          setDraft("");
+          setDictStatus(null);
+        },
+      };
+    }
+    return null;
+  }, [
+    mode,
+    texts,
+    textStars,
+    typingText.id,
+    resetTyping,
+    dictationList,
+    dictationIndex,
+  ]);
+
   // Al cambiar de idioma de contenido, el texto anterior ya no pertenece
   // al paquete activo: empezamos por el primero del nuevo idioma.
   useEffect(() => {
@@ -519,10 +571,12 @@ export default function App() {
   })();
 
   const readText = () => {
+    log("app.voice", "read-text", { lang: settings.voiceLang, textId });
     speech.speak(typingText.contenido, settings.voiceLang, 0.92);
   };
 
   const readInstructions = () => {
+    log("app.voice", "read-instructions", { lang: settings.uiLang });
     speech.speak(t("kids.instructions"), settings.uiLang, 0.95);
   };
 
@@ -530,15 +584,26 @@ export default function App() {
     speech.stop();
     setPronStatus("idle");
     setPronSelfDone(false);
+    log("app.stage", "reset-on-context-change", { mode, textId });
   }, [mode, textId]);
 
   const playText = (text: string, lang = settings.contentLang) => {
+    log("app.voice", "play", { lang, preview: text.slice(0, 40) });
     speech.speak(text, lang, 0.85);
   };
 
   const checkDictation = () => {
-    if (!dictationItem) return;
+    if (!dictationItem) {
+      warn("app.dictation", "check-without-item");
+      return;
+    }
     const correct = layout.fold(draft.trim()) === layout.fold(dictationItem.word);
+    log("app.dictation", "check", {
+      item: dictationItem.word,
+      draft,
+      correct,
+      box: srsBoxFor(dictationItem.word),
+    });
     if (correct) {
       const next = updateActiveProfile(loadProgress(), (profile) =>
         recordWordReview(
@@ -559,6 +624,7 @@ export default function App() {
   };
 
   const nextDictation = () => {
+    log("app.dictation", "next", { from: dictationIndex });
     setDictationIndex((index) => index + 1);
     setDraft("");
     setDictStatus(null);
@@ -566,20 +632,29 @@ export default function App() {
 
   const reviewDueWords = () => {
     const due = reviewDue(activeProfile(loadProgress()), Date.now());
-    if (due.length === 0) return;
+    if (due.length === 0) {
+      log("app.dictation", "review-none");
+      return;
+    }
     const word = due[0].word.toLocaleLowerCase();
     const index = dictationList.findIndex(
       (item) => item.word.toLocaleLowerCase() === word,
     );
+    log("app.dictation", "review", { due: due.length, word, index });
     if (index >= 0) setDictationIndex(index);
+    else warn("app.dictation", "review-word-not-in-list", { word, list: dictationList.length });
     setDraft("");
     setDictStatus(null);
   };
 
   const speakPronunciation = async () => {
-    if (!speechAvailable) return;
+    if (!speechAvailable) {
+      warn("app.pron", "speak-unavailable", { status: pronStatus });
+      return;
+    }
     speech.stop();
     setPronStatus("listening");
+    log("app.pron", "listening-start", { lang: settings.voiceLang });
     try {
       const transcript = await listenAndTranscribe(settings.voiceLang, 4);
       const { score, words } = scorePronunciation(
@@ -587,26 +662,18 @@ export default function App() {
         transcript,
         layout.fold,
       );
+      log("app.pron", "scored", { score, transcript, words: words.length });
       setPronTranscript(transcript);
       setPronScore(score);
       setPronWords(words);
       setPronStatus("done");
       if (score >= 80) sounds.playComplete();
-    } catch {
-      // Sin resultado audible: volvemos al estado inicial para reintentar.
-      setPronStatus("idle");
+    } catch (error) {
+      // Sin resultado audible: se marca error para poder reintentar y se
+      // mantiene la práctica con autoevaluación como salida.
+      warn("app.pron", "speak-failed", error as Error);
+      setPronStatus("error");
     }
-  };
-
-  const advanceStory = () => {
-    setStoryIndex((index) => index + 1);
-    setStoryTyped("");
-    setStoryStatus(null);
-  };
-
-  const advanceGuess = () => {
-    setGuessIndex((index) => index + 1);
-    setGuessStatus("idle");
   };
 
   const nextTextId = () => {
@@ -617,6 +684,7 @@ export default function App() {
   const toggleHands = () => {
     setHandsHidden((hidden) => {
       const next = !hidden;
+      log("app.typing", "toggle-hands", { handsHidden: next });
       try {
         localStorage.setItem(STORAGE_HANDS, next ? "1" : "0");
       } catch {
@@ -639,7 +707,13 @@ export default function App() {
       const sample = holder.querySelector<HTMLElement>(".line-text");
       const width = sample?.clientWidth ?? 0;
       if (width > 60) {
-        setMaxLineUnits(Math.max(10, Math.floor(width / CELL_W)));
+        const next = Math.max(10, Math.floor(width / CELL_W));
+        setMaxLineUnits((prev) => {
+          if (prev !== next) log("app.board", "line-width", { px: width, cellW: CELL_W, units: next });
+          return next;
+        });
+      } else if (sample) {
+        warn("app.board", "line-width-too-small", { px: width });
       }
     };
 
@@ -652,6 +726,7 @@ export default function App() {
   useEffect(() => {
     sounds.setMuted(muted);
     speech.setMuted(muted);
+    log("app.audio", "muted", { muted });
     try {
       localStorage.setItem(STORAGE_MUTED, muted ? "1" : "0");
     } catch {
@@ -663,8 +738,8 @@ export default function App() {
     try {
       localStorage.setItem(STORAGE_TEXT, JSON.stringify(lines.slice(-80)));
       localStorage.removeItem(STORAGE_TEXT_LEGACY);
-    } catch {
-      /* sin almacenamiento: se ignora */
+    } catch (error) {
+      warn("app.board", "persist-failed", error as Error);
     }
   }, [lines]);
 
@@ -694,6 +769,15 @@ export default function App() {
       const slotEl = document.querySelector<HTMLElement>(
         `.typing-text [data-idx="${request.typingIndex}"]`,
       );
+
+      if (!keyEl || !slotEl) {
+        warn("app.flight", "typing-slot-missing", {
+          code: request.cell.code,
+          typingIndex: request.typingIndex,
+          keyFound: Boolean(keyEl),
+          slotFound: Boolean(slotEl),
+        });
+      }
 
       if (keyEl && slotEl) {
         const keyRect = keyEl.getBoundingClientRect();
@@ -748,6 +832,12 @@ export default function App() {
       boardCellsUnits(lines[targetLine]) + pendingUnitsOn(targetLine);
 
     if (plannedUnits + cellUnits > maxLineUnitsRef.current) {
+      log("app.flight", "line-overflow", {
+        targetLine,
+        plannedUnits: +plannedUnits.toFixed(2),
+        cellUnits: +cellUnits.toFixed(2),
+        maxLineUnits: maxLineUnitsRef.current,
+      });
       if (targetLine === lines.length - 1) {
         setLines((prev) => [...prev, []]);
         return;
@@ -766,7 +856,16 @@ export default function App() {
     const lineEl = document.querySelector<HTMLElement>(
       `.line-text[data-line="${targetLine}"]`,
     );
-    if (!lineEl) return;
+    if (!lineEl) {
+      // Sin esto la cola se quedaría atascada para siempre.
+      warn("app.flight", "line-element-missing", {
+        targetLine,
+        totalLines: lines.length,
+        knownLines: document.querySelectorAll(".line-text").length,
+      });
+      setSpawnQueue((queue) => queue.slice(1));
+      return;
+    }
 
     const lineRect = lineEl.getBoundingClientRect();
     const remote = keyEl === null;
@@ -865,6 +964,13 @@ export default function App() {
       while (next.length <= flight.line) next.push([]);
       next[flight.line] = [...next[flight.line], flight.cell];
       return next;
+    });
+    log("app.flight", "landed", {
+      id: flight.id,
+      line: flight.line,
+      char: flight.cell.char,
+      kind: flight.cell.kind ?? null,
+      remote: flight.remote,
     });
   };
 
@@ -979,6 +1085,13 @@ export default function App() {
         );
         result = { ppm, accuracy, stars: starsFor(accuracy) };
         const finished = result;
+        log("app.typing", "lesson-complete", {
+          lesson: typingText.id,
+          chars: targetChars.length,
+          elapsedMs: Math.round(monotonicNow() - startedAt),
+          ...finished,
+          errors: session.errors,
+        });
         const skill = `level-${levelForText(settings.contentLang, typingText.id)}`;
         saveProgress(
           updateActiveProfile(loadProgress(), (profile) =>
@@ -1014,6 +1127,14 @@ export default function App() {
     const errored = { ...session, errors: session.errors + 1, shake: session.shake + 1 };
     typingSessionRef.current = errored;
     setTypingSession(errored);
+    log("app.typing", "wrong-key", {
+      produced,
+      expected,
+      code: def.code,
+      kind: def.kind,
+      accentPending,
+      errors: errored.errors,
+    });
     setTypingProgress((prev) => {
       const next = recordKeyError(prev, def.code);
       saveTypingProgress(next);
@@ -1057,46 +1178,8 @@ export default function App() {
     if (produced) {
       setDraft((current) => current + produced);
       setDictStatus(null);
-    }
-  };
-
-  const handleStoryKey = (def: KeyDef, event: KeyboardEvent) => {
-    if (!episode || storyStatus === "correct") return;
-    if (def.kind === "dead") {
-      updatePendingAccent(event.shiftKey ? def.shiftLabel ?? def.label : def.label);
-      return;
-    }
-    if (def.kind === "backspace") {
-      setStoryTyped((current) => current.slice(0, -1));
-      setStoryStatus(null);
-      return;
-    }
-    const produced = charFromEvent(def, event);
-    if (!produced) return;
-    const next = storyTyped + produced;
-    setStoryTyped(next);
-    const wanted = layout.fold(episode.target);
-    if (layout.fold(next) === wanted) {
-      setStoryStatus("correct");
-      sounds.playComplete();
-      window.setTimeout(advanceStory, 900);
-    } else if (!wanted.startsWith(layout.fold(next))) {
-      setStoryStatus("wrong");
-    }
-  };
-
-  const handleGuessKey = (def: KeyDef, event: KeyboardEvent) => {
-    if (["mod", "shift", "caps", "tab"].includes(def.kind)) return;
-    if (event.code === guessTarget.code) {
-      setGuessScore((score) => score + 1);
-      setGuessStreak((streak) => streak + 1);
-      setGuessStatus("correct");
-      sounds.playComplete();
-      window.setTimeout(advanceGuess, 600);
     } else {
-      setGuessStreak(0);
-      setGuessStatus("wrong");
-      sounds.playError();
+      log("app.dictation", "key-no-output", { code: def.code, kind: def.kind, key: event.key });
     }
   };
 
@@ -1175,6 +1258,34 @@ export default function App() {
   };
 
   const handleKeyDown = (event: KeyboardEvent): void => {
+    try {
+      handleKeyDownInner(event);
+    } catch (error) {
+      logError("app.keydown", "handler-threw", {
+        key: event.key,
+        code: event.code,
+        mode,
+        error,
+      });
+      warn("app.keydown", "recovered", { key: event.key, code: event.code });
+    }
+  };
+
+  const handleKeyDownInner = (event: KeyboardEvent): void => {
+    log("app.keydown", "key", {
+      key: event.key,
+      code: event.code,
+      mode,
+      shift: event.shiftKey,
+      ctrl: event.ctrlKey,
+      alt: event.altKey,
+      meta: event.metaKey,
+      capsLock: event.getModifierState("CapsLock"),
+      repeat: event.repeat,
+      target: (event.target as HTMLElement | null)?.tagName ?? null,
+      pendingAccent: pendingAccentRef.current,
+    });
+
     if (confirmClear || downloadOpen || textPickerOpen) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -1182,6 +1293,7 @@ export default function App() {
         setDownloadOpen(false);
         setTextPickerOpen(false);
       }
+      log("app.keydown", "blocked-modal-open", { key: event.key });
       return;
     }
 
@@ -1198,7 +1310,10 @@ export default function App() {
     if (def.kind === "shift") setShiftHeld(true);
     setCapsOn(event.getModifierState("CapsLock"));
 
-    if (event.repeat) return;
+    if (event.repeat) {
+      log("app.keydown", "auto-repeat", { code: event.code });
+      return;
+    }
 
     sounds.playKey(def.code);
 
@@ -1206,15 +1321,10 @@ export default function App() {
       handleDictationKey(def, event);
       return;
     }
-    if (mode === "story") {
-      handleStoryKey(def, event);
-      return;
+    if (mode === "pronunciation") {
+      log("app.keydown", "ignored-pronunciation", { code: event.code });
+      return; // la frase se responde con la voz
     }
-    if (mode === "guess") {
-      handleGuessKey(def, event);
-      return;
-    }
-    if (mode === "pronunciation") return; // la frase se responde con la voz
     if (mode === "typing") {
       handleTypingKey(def, event);
       return;
@@ -1304,6 +1414,7 @@ export default function App() {
   }, []);
 
   const clearAll = () => {
+    log("app.board", "clear-all", { lines: lines.length });
     setLines([[]]);
     setFlights([]);
     setSpawnQueue([]);
@@ -1341,9 +1452,7 @@ export default function App() {
               entry.id === "kids" ? <PenguinIcon size={18} /> :
               entry.id === "typing" ? <KeyboardIcon size={18} /> :
               entry.id === "dictation" ? <SpeakerIcon size={18} /> :
-              entry.id === "pronunciation" ? <MicIcon size={18} /> :
-              entry.id === "story" ? <BookIcon size={18} /> :
-              <TargetIcon size={18} />;
+              <MicIcon size={18} />;
             return (
               <button
                 key={entry.id}
@@ -1365,23 +1474,42 @@ export default function App() {
           })}
         </div>
         <div className="topbar-actions">
-          <label className="preset-select icon-btn">
-            <span className="sr-only">{t("settings.preset")}</span>
-            <LanguagesIcon size={20} />
-            <select
-              value={presetFor(settings)?.id ?? "es"}
-              onChange={(event) => changePreset(event.target.value as Preset["id"])}
+          <div className="text-menu-wrap">
+            <button
+              type="button"
+              className={
+                presetPickerOpen
+                  ? "icon-btn icon-btn--picker icon-btn--picker-open"
+                  : "icon-btn icon-btn--picker"
+              }
+              onClick={(event) => {
+                setPresetPickerOpen((open) => !open);
+                event.currentTarget.blur();
+              }}
               title={t("settings.preset")}
               aria-label={t("settings.preset")}
+              aria-haspopup="menu"
+              aria-expanded={presetPickerOpen}
             >
-              {PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {t(preset.labelKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {mode === "typing" ? (
+              <LanguagesIcon size={20} />
+            </button>
+            {presetPickerOpen ? (
+              <TextMenu
+                label={t("settings.preset")}
+                texts={PRESETS.map((preset) => ({
+                  id: preset.id,
+                  titulo: t(preset.labelKey),
+                }))}
+                currentId={presetFor(settings)?.id ?? "es"}
+                onSelect={(id) => {
+                  changePreset(id as Preset["id"]);
+                  setPresetPickerOpen(false);
+                }}
+                onClose={() => setPresetPickerOpen(false)}
+              />
+            ) : null}
+          </div>
+          {textPicker ? (
             <div className="text-menu-wrap">
               <button
                 type="button"
@@ -1403,11 +1531,11 @@ export default function App() {
               </button>
               {textPickerOpen ? (
                 <TextMenu
-                  texts={texts}
-                  progress={typingProgress}
-                  currentId={textId}
+                  texts={textPicker.texts}
+                  stars={textPicker.stars}
+                  currentId={textPicker.currentId}
                   onSelect={(id) => {
-                    resetTyping(id);
+                    textPicker.onSelect(id);
                     setTextPickerOpen(false);
                   }}
                   onClose={() => setTextPickerOpen(false)}
@@ -1488,17 +1616,22 @@ export default function App() {
             <DictationStage
               item={dictationItem}
               dueCount={reviewDue(activeProfile(loadProgress()), Date.now()).length}
-              box={dictationItem ? srsBoxFor(dictationItem.word) : 0}
+              level={dictationLevel}
+              levelCount={DICTATION_LEVEL_COUNT}
               draft={draft}
               status={dictStatus}
-              keyErrors={typingProgress.keyErrors}
-              keys={layout.keys}
+              onLevel={(next) => {
+                setDictationLevel(next);
+                setDictationIndex(0);
+                setDraft("");
+                setDictStatus(null);
+              }}
               onPlay={() => dictationItem && playText(dictationItem.word)}
               onCheck={checkDictation}
               onNext={nextDictation}
               onReview={reviewDueWords}
             />
-          ) : mode === "pronunciation" ? (
+          ) : (
             <PronunciationStage
               phrase={typingText.contenido}
               status={pronStatus}
@@ -1518,29 +1651,6 @@ export default function App() {
                 setPronSelfDone(false);
               }}
               onNext={() => resetTyping(nextTextId())}
-            />
-          ) : mode === "story" ? (
-            <StoryStage
-              episode={episode}
-              index={storyIndex}
-              total={stories.length}
-              typed={storyTyped}
-              status={storyStatus}
-              onPlay={() => episode && playText(episode.text)}
-              onRestart={() => {
-                setStoryIndex(0);
-                setStoryTyped("");
-                setStoryStatus(null);
-              }}
-            />
-          ) : (
-            <GuessStage
-              label={guessTarget.label}
-              score={guessScore}
-              streak={guessStreak}
-              status={guessStatus}
-              onPlay={() => playText(guessTarget.label)}
-              onSkip={advanceGuess}
             />
           )}
         </div>
@@ -1562,9 +1672,12 @@ export default function App() {
               pendingAccent={pendingAccent}
               nextKey={mode === "typing" && expectedChar ? layout.keyForChar(expectedChar)?.code ?? null : null}
               overlay={
-                mode === "typing" ? (
+                mode !== "kids" ? (
                   <div className={`hands-zone${handsHidden ? " hands-zone--hidden" : ""}`}>
-                    <Hands nextFinger={nextFinger} pressedFingers={pressedFingers} />
+                    <Hands
+                      nextFinger={mode === "typing" ? nextFinger : null}
+                      pressedFingers={pressedFingers}
+                    />
                     <button
                       type="button"
                       className="hands-toggle"

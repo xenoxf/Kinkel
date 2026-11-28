@@ -32,51 +32,27 @@ export function PronunciationStage({
   onNext,
 }: PronunciationStageProps) {
   const { t } = useI18n();
+  const done = status === "done" && score !== null;
 
   return (
     <section className="stage activity-stage" aria-label={t("pron.title")}>
+      <h2 className="activity-title">{t("pron.title")}</h2>
+      <button
+        type="button"
+        className="stage-read-btn"
+        onClick={onPlay}
+        title={t("pron.play")}
+        aria-label={t("pron.play")}
+      >
+        <SpeakerIcon size={18} />
+        <span>{t("pron.play")}</span>
+      </button>
+
       <div className="activity-body">
-        <h2 className="activity-title">{t("pron.title")}</h2>
-        <p className="pron-phrase">{phrase}</p>
-
-        <div className="activity-actions">
-          <button type="button" className="btn" onClick={onPlay}>
-            <SpeakerIcon size={18} /> {t("pron.play")}
-          </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={onSpeak}
-            disabled={!available || status === "listening"}
-          >
-            {status === "listening" ? t("pron.listening") : t("pron.speak")}
-          </button>
-        </div>
-
-        {!available ? (
-          <div className="pron-self">
-            <p className="dictation-hint">{t("pron.selfTitle")}</p>
-            <div className="activity-actions">
-              <button type="button" className="btn btn--primary" onClick={onSelfDone}>
-                {t("pron.selfButton")}
-              </button>
-            </div>
-            {selfDone ? (
-              <p className="activity-feedback activity-feedback--correct" role="status">
-                {t("pron.selfDone")}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-        {status === "error" ? <p className="dictation-hint">{t("pron.hint")}</p> : null}
-
-        {status === "idle" && available ? (
-          <p className="dictation-hint">{t("pron.hint")}</p>
-        ) : null}
-
-        {status === "done" && score !== null ? (
-          <div className="pron-result" role="status">
-            <p className="pron-score">
+        <p className="activity-main">{phrase}</p>
+        {done ? (
+          <>
+            <p className="stage-feedback" role="status">
               {t("pron.score")}: <strong>{score}%</strong>
             </p>
             <p className="pron-words">
@@ -87,16 +63,53 @@ export function PronunciationStage({
               ))}
             </p>
             {transcript ? <p className="pron-transcript">«{transcript}»</p> : null}
-            <div className="activity-actions">
+          </>
+        ) : null}
+        {status === "error" ? (
+          <p className="stage-feedback stage-feedback--wrong" role="status">
+            {t("dictation.wrong")}
+          </p>
+        ) : null}
+        {!available && selfDone ? (
+          <p className="stage-feedback stage-feedback--correct" role="status">
+            {t("dictation.correct")}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="activity-footer">
+        <div className="activity-actions">
+          {done ? (
+            <>
               <button type="button" className="btn" onClick={onAgain}>
                 {t("pron.again")}
               </button>
               <button type="button" className="btn btn--primary" onClick={onNext}>
                 {t("pron.next")}
               </button>
-            </div>
-          </div>
-        ) : null}
+            </>
+          ) : !available ? (
+            <button type="button" className="btn btn--primary" onClick={onSelfDone}>
+              {t("pron.selfButton")}
+            </button>
+          ) : (
+            <>
+              {status === "error" ? (
+                <button type="button" className="btn" onClick={onAgain}>
+                  {t("pron.again")}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={onSpeak}
+                disabled={status === "listening"}
+              >
+                {status === "listening" ? t("pron.listening") : t("pron.speak")}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </section>
   );

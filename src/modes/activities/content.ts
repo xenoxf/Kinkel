@@ -1,67 +1,89 @@
-/** Contenido compartido por dictado, cuentos y juego de teclas. */
-import type { KeyboardLayout } from "../../keyboard/layouts";
+/** Contenido del dictado, extraído de los textos del idioma activo. */
 import { textsForLang } from "../typing/content";
 
 export interface DictationItem {
   id: string;
   word: string;
   lang: string;
+  level: number;
 }
 
-/** Palabras limpias extraídas de los textos del idioma activo. */
-export function dictationItems(lang: string): DictationItem[] {
-  const seen = new Map<string, DictationItem>();
-  for (const text of textsForLang(lang)) {
+export const DICTATION_LEVEL_COUNT = 10;
+
+/** Nivel 1: letras sueltas, incluida la letra propia de cada idioma. */
+const LETTERS: Record<string, string> = {
+  "es-419": "abcdefghijklmnopqrstuvwxyzñ",
+  en: "abcdefghijklmnopqrstuvwxyz",
+  "pt-BR": "abcdefghijklmnopqrstuvwxyzç",
+};
+
+/**
+ * Diez niveles de dictado: letras, palabras cada vez más largas y, al final,
+ * frases cortas y frases largas. Los textos salen del paquete del idioma
+ * activo, igual que los textos de Mecanografía.
+ */
+export function dictationLevels(lang: string): DictationItem[][] {
+  const texts = textsForLang(lang);
+  const seen = new Set<string>();
+  const words: string[] = [];
+  const sentences: string[] = [];
+
+  for (const text of texts) {
+    for (const piece of text.contenido.split(/[.!?]+/)) {
+      const sentence = piece
+        .trim()
+        .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
+        .replace(/\s+/g, " ");
+      if (sentence) sentences.push(sentence);
+    }
     for (const raw of text.contenido.split(/\s+/)) {
       const word = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
       const key = word.toLocaleLowerCase();
-      if (key.length < 3 || seen.has(key)) continue;
-      seen.set(key, { id: `${lang}:${key}`, word, lang });
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      words.push(word);
     }
   }
-  return Array.from(seen.values()).slice(0, 40);
+
+  const ofLength = (min: number, max: number) =>
+    words.filter((word) => {
+      const size = Array.from(word).length;
+      return size >= min && size <= max;
+    });
+
+  const shortPhrases = sentences
+    .map((sentence) => sentence.split(" ").slice(0, 3).join(" "))
+    .filter((phrase) => phrase.split(" ").length > 1);
+  const longPhrases = sentences.filter((sentence) => sentence.split(" ").length >= 4);
+
+  const buckets: string[][] = [
+    Array.from(LETTERS[lang] ?? LETTERS["es-419"]),
+    ofLength(2, 2),
+    ofLength(3, 3),
+    ofLength(4, 4),
+    ofLength(5, 5),
+    ofLength(6, 6),
+    ofLength(7, 9),
+    ofLength(10, 40),
+    shortPhrases,
+    longPhrases,
+  ];
+
+  const fallback = words.slice(0, 10);
+  return buckets.map((bucket, index) => {
+    const source = bucket.length > 0 ? bucket : fallback;
+    const level = index + 1;
+    return source.slice(0, 16).map((word, position) => ({
+      id: `${lang}:L${level}:${position}`,
+      word,
+      lang,
+      level,
+    }));
+  });
 }
 
-export interface StoryEpisode {
-  id: string;
-  text: string;
-  target: string;
+/** Todos los niveles juntos, para usos genéricos (tests, listas planas). */
+export function dictationItems(lang: string): DictationItem[] {
+  return dictationLevels(lang).flat();
 }
 
-export const STORIES: Record<string, readonly StoryEpisode[]> = {
-  "es-419": [
-    { id: "es-1", text: "Kinkel es un pingüino pequeño que vive en el hielo.", target: "Kinkel" },
-    { id: "es-2", text: "Un día encontró un teclado y quiso escribir una historia.", target: "teclado" },
-    { id: "es-3", text: "Con cada tecla, su historia volaba por el cielo.", target: "historia" },
-  ],
-  en: [
-    { id: "en-1", text: "Kinkel is a little penguin who lives on the ice.", target: "penguin" },
-    { id: "en-2", text: "One day he found a keyboard and wanted to write a story.", target: "keyboard" },
-    { id: "en-3", text: "Every key made his story fly across the sky.", target: "story" },
-  ],
-  "pt-BR": [
-    { id: "pt-1", text: "Kinkel é um pequeno pinguim que vive no gelo.", target: "pinguim" },
-    { id: "pt-2", text: "Um dia ele encontrou um teclado e quis escrever uma história.", target: "teclado" },
-    { id: "pt-3", text: "Cada tecla fazia a história voar pelo céu.", target: "história" },
-  ],
-};
-
-export function storiesForLang(lang: string): readonly StoryEpisode[] {
-  return STORIES[lang] ?? STORIES["es-419"];
-}
-
-export interface GuessTarget {
-  code: string;
-  label: string;
-}
-
-/** Letras repartidas por el teclado activo, para el juego de adivinar. */
-export function guessTargets(layout: KeyboardLayout): GuessTarget[] {
-  const letters = layout.keys.filter((key) => key.kind === "letter");
-  const step = Math.max(1, Math.floor(letters.length / 10));
-  const picked: GuessTarget[] = [];
-  for (let index = 0; index < letters.length && picked.length < 10; index += step) {
-    picked.push({ code: letters[index].code, label: letters[index].label });
-  }
-  return picked;
-}

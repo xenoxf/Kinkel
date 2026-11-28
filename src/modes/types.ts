@@ -8,9 +8,7 @@ export type ModeId =
   | "kids"
   | "typing"
   | "dictation"
-  | "pronunciation"
-  | "story"
-  | "guess";
+  | "pronunciation";
 
 export interface ModeDef {
   id: ModeId;

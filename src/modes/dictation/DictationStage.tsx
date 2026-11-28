@@ -1,17 +1,15 @@
 import { useI18n } from "../../i18n";
-import { ErrorHeatmap } from "../../components/ErrorHeatmap";
 import { SpeakerIcon } from "../../components/Icons";
-import type { KeyDef } from "../../keyboard/layout";
 import type { DictationItem } from "../activities/content";
 
 interface DictationStageProps {
   item: DictationItem | null;
   dueCount: number;
-  box: number;
+  level: number;
+  levelCount: number;
   draft: string;
   status: "correct" | "wrong" | null;
-  keyErrors: Record<string, number>;
-  keys: readonly KeyDef[];
+  onLevel: (level: number) => void;
   onPlay: () => void;
   onCheck: () => void;
   onNext: () => void;
@@ -21,11 +19,11 @@ interface DictationStageProps {
 export function DictationStage({
   item,
   dueCount,
-  box,
+  level,
+  levelCount,
   draft,
   status,
-  keyErrors,
-  keys,
+  onLevel,
   onPlay,
   onCheck,
   onNext,
@@ -33,39 +31,67 @@ export function DictationStage({
 }: DictationStageProps) {
   const { t } = useI18n();
 
+  const reviewButton = dueCount > 0 ? (
+    <button type="button" className="btn btn--small" onClick={onReview}>
+      {t("dictation.review")}
+    </button>
+  ) : null;
+
   return (
     <section className="stage activity-stage" aria-label={t("dictation.title")}>
-      <div className="activity-body">
-        <h2 className="activity-title">{t("dictation.title")}</h2>
+      <h2 className="activity-title">{t("dictation.title")}</h2>
+      {item ? (
+        <>
+          <button
+            type="button"
+            className="stage-read-btn"
+            onClick={onPlay}
+            title={t("dictation.play")}
+            aria-label={t("dictation.play")}
+          >
+            <SpeakerIcon size={18} />
+            <span>{t("dictation.play")}</span>
+          </button>
 
-        <div className="activity-review">
-          <span>
-            {t("dictation.due")}: <strong>{dueCount}</strong>
-          </span>
-          {dueCount > 0 ? (
-            <button type="button" className="btn btn--small" onClick={onReview}>
-              {t("dictation.review")}
-            </button>
-          ) : null}
-        </div>
-
-        {item ? (
-          <>
-            <div className="dictation-actions">
-              <button type="button" className="btn" onClick={onPlay}>
-                <SpeakerIcon size={18} /> {t("dictation.play")}
-              </button>
-            </div>
-            <p className="dictation-hint">{t("dictation.empty")}</p>
-            <div className="dictation-draft" aria-live="polite">
-              {draft.length > 0 ? draft : <span className="dictation-caret">_</span>}
-            </div>
+          <div className="activity-body">
+            <p className="activity-main" aria-live="polite">
+              {draft.length > 0 ? draft : <span className="activity-caret">_</span>}
+            </p>
             {status ? (
-              <p className={`activity-feedback activity-feedback--${status}`} role="status">
+              <p className={`stage-feedback stage-feedback--${status}`} role="status">
                 {t(status === "correct" ? "dictation.correct" : "dictation.wrong")}
               </p>
             ) : null}
+          </div>
+
+          <div className="activity-footer">
+            <div className="dictation-level-box">
+              <span className="activity-level">{t("dictation.box", { n: level })}</span>
+              <div
+                className="dictation-levels"
+                role="group"
+                aria-label={t("dictation.levels")}
+              >
+                {Array.from({ length: levelCount }, (_, index) => index + 1).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={
+                      n === level
+                        ? "dictation-level-btn dictation-level-btn--active"
+                        : "dictation-level-btn"
+                    }
+                    onClick={() => onLevel(n)}
+                    aria-pressed={n === level}
+                    title={t("dictation.box", { n })}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="activity-actions">
+              {reviewButton}
               <button
                 type="button"
                 className="btn btn--primary"
@@ -74,13 +100,14 @@ export function DictationStage({
                 {t(status === "correct" ? "dictation.next" : "dictation.check")}
               </button>
             </div>
-            <p className="activity-meta">{t("dictation.box", { n: box })}</p>
-          </>
-        ) : (
-          <p className="activity-feedback">{t("dictation.none")}</p>
-        )}
-      </div>
-      <ErrorHeatmap keys={keys} keyErrors={keyErrors} />
+          </div>
+        </>
+      ) : (
+        <div className="activity-body">
+          <p className="stage-feedback">{t("dictation.none")}</p>
+          {reviewButton}
+        </div>
+      )}
     </section>
   );
 }

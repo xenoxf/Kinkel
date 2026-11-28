@@ -5,22 +5,41 @@
  * así que funciona sin permisos ni assets.
  */
 import { KEY_BY_CODE } from "../keyboard/layout";
+import { log, warn } from "../debug/log";
+
+const SCOPE = "audio.sounds";
 
 let ctx: AudioContext | null = null;
 let muted = false;
 let hammerBuffer: AudioBuffer | null = null;
 
 export function setMuted(value: boolean): void {
+  if (muted === value) return;
   muted = value;
+  log(SCOPE, "set-muted", { muted });
 }
 
 function getCtx(): AudioContext | null {
-  if (muted) return null;
+  if (muted) {
+    log(SCOPE, "blocked-muted");
+    return null;
+  }
   try {
-    if (!ctx) ctx = new AudioContext();
-    if (ctx.state === "suspended") void ctx.resume();
+    if (!ctx) {
+      ctx = new AudioContext();
+      log(SCOPE, "context-created", { state: ctx.state, sampleRate: ctx.sampleRate });
+      ctx.onstatechange = () => log(SCOPE, "context-state", { state: ctx?.state });
+    }
+    if (ctx.state === "suspended") {
+      const p = ctx.resume();
+      p.then(
+        () => log(SCOPE, "context-resumed", { state: ctx?.state }),
+        (error: unknown) => warn(SCOPE, "context-resume-failed", error as Error),
+      );
+    }
     return ctx;
-  } catch {
+  } catch (error) {
+    warn(SCOPE, "context-create-failed", error as Error);
     return null;
   }
 }
@@ -154,11 +173,14 @@ function playPiano(midi: number): void {
 
 /** Suena la nota de piano de una tecla física. */
 export function playKey(code: string): void {
-  playPiano(noteForCode(code));
+  const midi = noteForCode(code);
+  log(SCOPE, "play-key", { code, midi });
+  playPiano(midi);
 }
 
 /** Tecla equivocada en el modo mecanografía: un golpe grave y seco. */
 export function playError(): void {
+  log(SCOPE, "play-error");
   const audio = getCtx();
   if (!audio) return;
 
@@ -185,6 +207,7 @@ export function playError(): void {
 
 /** Lección completada: arpegio alegre de "tada". */
 export function playComplete(): void {
+  log(SCOPE, "play-complete");
   const audio = getCtx();
   if (!audio) return;
 

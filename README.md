@@ -18,9 +18,9 @@ teclas muertas y su fila superior de números.
 | 0 | Setup del proyecto y limpieza del template | ✅ |
 | 1 | MVP: teclado en pantalla, teclas voladoras, pizarra de teclas | ✅ |
 | 2 | Modos: Niños 5–7 · **Mecanografía** (20 textos, manos sobre el teclado, PPM/precisión, estrellas), selector de modo | Parcial ✅ |
-| 2b | Pendiente: config de modo (pingüino mascota), confetti, cuentos del pingüino | Pendiente |
+| 2b | Pendiente: config de modo (pingüino mascota), confetti | Pendiente |
 | 3 | Empaquetado desktop con Tauri + releases automáticos (Windows/macOS/Linux) | ✅ |
-| 4 | Multiidioma, voz y actividades: UI ES/EN/PT-BR, teclados LATAM/US/ABNT2, textos por idioma, TTS, STT local, dictado, pronunciación, cuentos y juego | En curso |
+| 4 | Multiidioma, voz y actividades: UI ES/EN/PT-BR, teclados LATAM/US/ABNT2, textos por idioma, TTS, STT local, dictado y pronunciación | En curso |
 
 ## Modos
 
@@ -39,7 +39,7 @@ El modo activo se persiste (`kinkel:mode-v1`) y también en `<html data-mode>` p
 - **Textos por idioma**: 20 en español y 15 A1 en inglés y portugués; al cambiar de idioma se reinicia la lección con el primer texto del paquete.
 - **Voz sintetizada en local con Piper**: botón “Escuchar el texto” en Mecanografía e “Escuchar instrucciones” en Niños (pensado para niños que aún no leen). El botón de silencio afecta también a la voz.
 - **Progreso v2** (`kinkel:progress-v2`): perfiles, dominio por habilidad, repetición espaciada (Leitner), racha y migración automática desde `kinkel:typing-v1`.
-- **Cuatro actividades nuevas** en el **único selector de modo** del header: **Dictado** (escuchar → escribir, con repaso espaciado visible y mapa de calor de errores), **Pronunciación** (hablar → transcribir localmente → feedback por palabra), **Cuentos del pingüino** (episodios que avanzan al escribir la palabra resaltada) y **Adivina la tecla**.
+- **Dos actividades nuevas** en el **único selector de modo** del header: **Dictado** (escuchar → escribir, con 10 niveles y repaso espaciado visible) y **Pronunciación** (hablar → transcribir localmente → feedback por palabra).
 - **Currículo de 4 niveles** en Mecanografía: se desbloquea el siguiente al dominar el anterior (3 aciertos seguidos con ≥95 % de precisión). El estado vive en el progreso v2.
 - **Voz**: Piper (TTS neuronal local) con respaldo en `speechSynthesis` del sistema; sin perfiles de voz ni lógica de karaoke.
 - Tests con Vitest: `pnpm test` (30 pruebas: arranque de la app con jsdom, selector único y comprobación real de que `speak()` recibe el texto y el idioma).
@@ -194,13 +194,10 @@ src/
   progress/progress.ts    # progreso v2: perfiles, SRS, racha y migración
   audio/speech.ts         # voz del sistema (TTS, sin red)
   audio/recognition.ts    # micrófono + transcripción con Vosk (sidecar local)
-  modes/activities/       # dictado, cuentos y juego de teclas
-  modes/dictation/        # pizarra de dictado + mapa de calor
+  modes/activities/       # contenido del dictado
+  modes/dictation/        # pizarra de dictado
   modes/pronunciation/    # transcripción y feedback por palabra
-  modes/story/            # cuentos del pingüino
-  modes/guess/            # adivina la tecla
   modes/curriculum.ts     # niveles y desbloqueos
-  components/ErrorHeatmap.tsx
   keyboard/layout.test.ts # coordenadas, plegado y tecla por carácter
   game/board.ts           # celdas de la pizarra (carácter + tecla de origen)
   game/boardView.ts       # ancho variable y tamaño legible de cada mini tecla
