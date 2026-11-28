@@ -66,7 +66,9 @@ jobs:
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
-            patchelf
+            patchelf \
+            file \
+            libfuse2
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -138,6 +140,9 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # linuxdeploy falla al hacer strip de libs modernas en Ubuntu 22.04.
+          NO_STRIP: ${{ matrix.platform == 'ubuntu-22.04' && 'true' || '' }}
+          APPIMAGE_EXTRACT_AND_RUN: ${{ matrix.platform == 'ubuntu-22.04' && '1' || '' }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Kinkel v__VERSION__ — Descargas para escritorio"
