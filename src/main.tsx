@@ -9,9 +9,11 @@ import App from "./App";
 import { CELL_W, LINE_H } from "./game/metrics";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installGlobalErrorLogging, isLogEnabled, log } from "./debug/log";
+import { inject } from "@vercel/analytics";
 import "./App.css";
 
 installGlobalErrorLogging();
+inject();
 
 document.documentElement.style.setProperty("--cell", `${CELL_W}px`);
 document.documentElement.style.setProperty("--line-h", `${LINE_H}px`);
